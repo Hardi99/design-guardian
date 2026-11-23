@@ -49,7 +49,7 @@ export function CheckpointScreen() {
       // Page-centric : rendus des frames nouvelles/modifiées (le serveur dit lesquelles).
       if (data.render_frames?.length) send({ type: 'RENDER_FRAMES', versionId: data.version.id, frames: data.render_frames });
       // L'historique suit désormais cette page (et compte une version de plus dans le sélecteur).
-      const assets = claimForPage(appStore.getState().assets, asset.id, session.pageId);
+      const assets = claimForPage(appStore.getState().assets, asset.id, session.pageId, snapshot.figmaNodeName);
       appStore.getState().setAssets(assets);
       appStore.getState().setAsset(assets.find(a => a.id === asset.id) ?? asset);
       setSaved({ summary: data.ai_summary, changes: data.analysis?.totalChanges ?? 0, versionId: data.version.id });

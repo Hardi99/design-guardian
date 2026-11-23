@@ -93,6 +93,14 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
 
   checkpointsCreatedTotal.inc();
 
+  // 3b. 1re capture d'une page : l'historique prend son nom. Le plugin réutilise un historique
+  // vide créé en visitant une autre page, qui en gardait le nom. Best-effort (cosmétique).
+  const snap = body.snapshot_json as FigmaSnapshot;
+  if (version.version_number === 1 && snap.root.type === 'PAGE' && snap.figmaNodeName && snap.figmaNodeName !== asset.name) {
+    const { error: renameError } = await supabase.from('assets').update({ name: snap.figmaNodeName }).eq('id', body.asset_id);
+    if (renameError) console.warn('[checkpoints] renommage de l’historique impossible', renameError.message);
+  }
+
   // 4. Patch Note IA en arrière-plan (fire-and-forget) ; sinon email best-effort.
   if (pendingDelta) {
     void generateAndStoreSummary({

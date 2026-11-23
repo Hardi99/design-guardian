@@ -6,13 +6,18 @@ import { describe, it, expect, vi } from 'vitest';
  * dire au plugin quelles frames rendre. createVersionAtomic est simulé : il appelle le
  * vrai computeMeta du contrôleur avec prev = null (première version).
  */
+const { assetUpdate } = vi.hoisted(() => ({ assetUpdate: vi.fn() }));
+
 vi.mock('../config/supabase.js', () => {
   const from = (table: string) => {
     if (table === 'projects') {
       return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'p1', plan: 'pro' }, error: null }) }) }) };
     }
     // 'assets' : l'asset appartient au projet
-    return { select: () => ({ eq: () => ({ eq: () => ({ single: async () => ({ data: { id: 'a1', project_id: 'p1', name: 'A' }, error: null }) }) }) }) };
+    return {
+      select: () => ({ eq: () => ({ eq: () => ({ single: async () => ({ data: { id: 'a1', project_id: 'p1', name: 'A' }, error: null }) }) }) }),
+      update: (row: unknown) => { assetUpdate(row); return { eq: async () => ({ error: null }) }; },
+    };
   };
   return { getSupabaseClient: () => ({ from }), getSupabaseStorage: () => ({ from: () => ({}) }) };
 });
@@ -54,6 +59,13 @@ describe('POST /api/checkpoints — v1 de page', () => {
     };
     expect(body.analysis?.frames?.map(f => [f.key, f.status])).toEqual([['A', 'initial'], ['B', 'initial']]);
     expect(body.render_frames).toEqual([{ key: 'A', id: '1:1' }, { key: 'B', id: '1:2' }]);
+  });
+
+  // Bug réel (23/11) : un historique vide réutilisé gardait le nom de la page visitée en premier (« dg/_history »).
+  it('v1 de page : l’historique prend le nom de la page capturée', async () => {
+    assetUpdate.mockClear();
+    await post({ ...node('p', 'DG-P', 'PAGE'), width: 0, height: 0, children: [node('1:1', 'A')] });
+    expect(assetUpdate).toHaveBeenCalledWith({ name: 'Page' });
   });
 
   it('v1 en mode frame (racine non-PAGE) : pas de résumé, aucune frame à rendre', async () => {

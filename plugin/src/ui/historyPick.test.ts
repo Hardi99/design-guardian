@@ -54,6 +54,13 @@ describe('claimForPage — la première capture rattache l’historique à la pa
     const got = claimForPage([{ ...a('vide', null), version_count: 0 }, a('autre', '0:1')], 'vide', '5:0');
     expect(got).toEqual([{ ...a('vide', '5:0'), version_count: 1 }, a('autre', '0:1')]);
   });
+  // Bug réel (23/11) : l'historique vide réutilisé gardait le nom de la page visitée avant (« dg/_history »).
+  it('première capture : l’historique prend le nom de la page (comme côté serveur), pas les suivantes', () => {
+    const first = claimForPage([{ ...a('vide', null), name: 'dg/_history', version_count: 0 }], 'vide', '5:0', 'Page 3');
+    expect(first[0].name).toBe('Page 3');
+    const next = claimForPage([{ ...a('h', '5:0'), name: 'Accueil', version_count: 2 }], 'h', '5:0', 'Renommée');
+    expect(next[0].name).toBe('Accueil');
+  });
 });
 
 describe('pageOptions — libellés du sélecteur de page', () => {
