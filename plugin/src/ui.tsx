@@ -8,7 +8,7 @@ import { appStore } from './store.js';
 import type { Asset, Plan } from './store.js';
 import type { AssetIdentity } from './fileSplit.js';
 import { initSentry } from './sentry.js';
-import { API_BASE, api, send, session, maxPlan } from './ui/api.js';
+import { API_BASE, api, send, session, maxPlan, RENDER_EVENT } from './ui/api.js';
 import { Spinner } from './ui/components/common.js';
 import { LoadingScreen } from './ui/screens/Loading.js';
 import { openHistory } from './ui/history.js';
@@ -64,6 +64,7 @@ function App() {
             await openHistory(data.api_key, data.assets, appStore.getState().asset?.id ?? null);
             // Rafraîchit le cache stale-while-revalidate (source de vérité = ce fetch frais).
             send({ type: 'PERSIST_STATE', fileKey: msg.fileKey, apiKey: data.api_key, plan: data.project.plan, assets: data.assets });
+            send({ type: 'RETRY_RENDERS' }); // rendus perdus la dernière fois (plugin fermé, Figma planté)
             // Projet partagé avec d'autres fichiers (anciennes versions du plugin) ? Le plugin
             // vérifie quels éléments suivis sont dans ce fichier (cf. fileSplit.ts). Best-effort.
             if (data.assets.length > 0) {
@@ -104,13 +105,16 @@ function App() {
         case 'INIT_ERROR':     setInitErr(msg.message); break;
         case 'FRAME_RENDERED': {
           // Upload global (pas dans l'écran de capture, qu'on peut quitter avant la fin des
-          // exports). Best-effort : un rendu manquant affiche « Rendu indisponible. ».
+          // exports). Échec : le rendu reste dans la liste d'attente, relancé à la prochaine ouverture.
           const key = appStore.getState().apiKey;
           if (key) {
             void api(key, `/api/checkpoints/${msg.versionId}/render`, {
               method: 'POST',
               body: JSON.stringify({ render_svg_b64: msg.b64, render_kind: msg.kind, frame_key: msg.key }),
-            }).catch(() => { /* best-effort */ });
+            }).then(() => {
+              send({ type: 'RENDER_DONE', versionId: msg.versionId, key: msg.key });
+              window.dispatchEvent(new CustomEvent(RENDER_EVENT, { detail: msg.versionId })); // le diff ouvert se met à jour
+            }, () => { /* reste en attente */ });
           }
           break;
         }

@@ -10,7 +10,7 @@ import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
 import { buildHighlights, groupDiffs } from '../../diffHighlights.js';
 import { timeAgo } from '../../utils.js';
-import { api, send } from '../api.js';
+import { api, send, RENDER_EVENT } from '../api.js';
 import { Spinner } from '../components/common.js';
 import { HighlightCanvas } from './DiffCanvas.js';
 import { NodeDetail } from './NodeDetail.js';
@@ -65,6 +65,22 @@ export function useDiffLoader(dispatch: (a: DiffAction) => void, apiKey: string,
       }
     }
   }, [apiKey, versionId, frameKey]);
+
+  // Rendu arrivé après l'ouverture (il se fabrique après la sauvegarde) : on recharge le visuel
+  // au lieu de laisser « Chargement du rendu… » ou le placeholder jusqu'à la prochaine visite.
+  useEffect(() => {
+    const idx = siblings.findIndex(s => s.id === versionId);
+    const shown = new Set([versionId, siblings[idx - 1]?.id, siblings[idx + 1]?.id]); // le visuel « avant » aussi
+    const onRender = (e: Event) => {
+      if (!shown.has((e as CustomEvent<string>).detail)) return;
+      diffCache.delete(ck(versionId));
+      api<DiffData>(apiKey, `/api/versions/versions/${versionId}?thumbs=1${fq ? `&${fq}` : ''}`)
+        .then(full => { if (cacheableDiff(full)) diffCache.set(ck(versionId), full); dispatch({ type: 'HEAVY_LOADED', data: full }); })
+        .catch(() => { /* le visuel arrivera à la prochaine ouverture */ });
+    };
+    window.addEventListener(RENDER_EVENT, onRender);
+    return () => window.removeEventListener(RENDER_EVENT, onRender);
+  }, [apiKey, versionId, frameKey, siblings]);
 }
 
 export function buildRestoreMsg(msg: { applied?: number; skipped?: number; mode?: 'clone' | 'reapply' | 'frames'; exact?: number; partial?: number; missing?: number }): string | undefined {

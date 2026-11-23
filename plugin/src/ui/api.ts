@@ -34,3 +34,6 @@ export async function api<T>(key: string, path: string, opts?: RequestInit): Pro
 }
 
 export function send(msg: UIToMain) { parent.postMessage({ pluginMessage: msg }, '*'); }
+
+/** Événement window : le rendu d'une version vient d'arriver au serveur (detail = versionId). */
+export const RENDER_EVENT = 'dg-render';

@@ -120,6 +120,8 @@ export type UIToMain =
   | { type: 'RETRY_INIT' }
   | { type: 'CHECK_PRESENCE'; identities: AssetIdentity[] }
   | { type: 'RENDER_FRAMES'; versionId: string; frames: Array<{ key: string; id: string }> } // rendus par frame (après le POST)
+  | { type: 'RETRY_RENDERS' } // à l'ouverture : relance les rendus restés en route
+  | { type: 'RENDER_DONE'; versionId: string; key: string } // rendu bien reçu par le serveur
   | { type: 'SPLIT_BEGIN' }
   | { type: 'SPLIT_DISMISS'; assetIds: string[] } // « Ignorer » : mémorisé dans le fichier
   | { type: 'SPLIT_ROLLBACK'; fileKey: string } // la séparation a échoué côté serveur : on remet l'ancien id
