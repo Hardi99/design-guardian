@@ -60,11 +60,23 @@ export function firstCheckpointNote(frames: Named[]): string {
   return `Premier checkpoint · ${frames.length} frame${frames.length > 1 ? 's suivies' : ' suivie'} : ${list(frames)}`;
 }
 
-export function scopeNote(scopeIn: Named[] | undefined): string | null {
-  if (!scopeIn?.length) return null;
-  return `${scopeIn.length > 1 ? 'Nouvelles frames suivies' : 'Nouvelle frame suivie'} : ${list(scopeIn)}`;
+// Une frame sortie du suivi (décochée, coupée, supprimée) disparaît des diffs suivants : sans
+// ce texte, le designer ne sait pas qu'elle n'est plus protégée.
+type Scope = { scopeIn?: Named[]; scopeOut?: Named[] };
+const s = (f: Named[]) => (f.length > 1 ? 's' : '');
+
+export function scopeNote({ scopeIn = [], scopeOut = [] }: Scope): string | null {
+  const parts = [
+    scopeIn.length  ? `${scopeIn.length > 1 ? 'Nouvelles frames suivies' : 'Nouvelle frame suivie'} : ${list(scopeIn)}` : '',
+    scopeOut.length ? `Frame${s(scopeOut)} plus suivie${s(scopeOut)} : ${list(scopeOut)}` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
 }
 
-export function withScopeNote(summary: string, scopeIn: Named[] | undefined): string {
-  return scopeIn?.length ? `${summary} · + ${list(scopeIn)} suivie${scopeIn.length > 1 ? 's' : ''}` : summary;
+export function withScopeNote(summary: string, { scopeIn = [], scopeOut = [] }: Scope): string {
+  return [
+    summary,
+    scopeIn.length  ? `+ ${list(scopeIn)} suivie${s(scopeIn)}` : '',
+    scopeOut.length ? `− ${list(scopeOut)} plus suivie${s(scopeOut)}` : '',
+  ].filter(Boolean).join(' · ');
 }

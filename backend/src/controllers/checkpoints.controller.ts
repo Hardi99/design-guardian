@@ -84,7 +84,7 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
       if (!prevSnapshot) return { analysisJson: null, aiSummary: null };
       const delta = netDelta(prevSnapshot, body.snapshot_json as FigmaSnapshot);
       if (delta.totalChanges > 0) { pendingDelta = delta; return { analysisJson: delta, aiSummary: null }; }
-      return { analysisJson: delta, aiSummary: scopeNote(delta.scopeIn) ?? 'Aucune modification détectée.' };
+      return { analysisJson: delta, aiSummary: scopeNote(delta) ?? 'Aucune modification détectée.' };
     },
   });
 
