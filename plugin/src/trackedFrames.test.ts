@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame,
+  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames,
   TRACKED_KEY, MS_PER_NODE, type TrackableNode,
 } from './trackedFrames.js';
 
@@ -160,5 +160,20 @@ describe('locateFrame — « Voir sur le canvas »', () => {
   });
   it('frame supprimée → null', () => {
     expect(locateFrame([page('p1', 'A', [fake('1:1', 'Hero')])], 'absente')).toBeNull();
+  });
+});
+
+describe('topFrames — calque cliqué dans le canvas → sa frame de premier niveau', () => {
+  type N = { id: string; parent: N | null };
+  const page: N = { id: 'page', parent: null };
+  const frame: N = { id: 'f', parent: page };
+  const child: N = { id: 'c', parent: frame };
+  const deep: N = { id: 'd', parent: child };
+  it('remonte jusqu’à la frame, sans doublon', () => {
+    expect(topFrames([deep, child, frame], 'page').map(n => n.id)).toEqual(['f']);
+  });
+  it('hors de la page courante → ignoré', () => {
+    const x: N = { id: 'x', parent: { id: 'autre', parent: null } };
+    expect(topFrames([x], 'page')).toEqual([]);
   });
 });

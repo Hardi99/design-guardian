@@ -18,14 +18,14 @@ function RowMenu({ v, actions }: { v: Version; actions: VersionActions }) {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
   }, [open]);
   const item = (label: string, run: () => void, danger = false) => (
-    <button role="menuitem" class={`text-left px-2.5 py-1.5 rounded-dg text-[12px] hover:bg-dg-hover ${danger ? 'text-dg-danger' : ''}`}
+    <button role="menuitem" class={`text-left px-2.5 py-1.5 rounded-dg text-[12px] transition-colors focus-visible:outline-none ${danger ? 'text-dg-danger hover:bg-dg-danger/15 focus-visible:bg-dg-danger/15' : 'hover:bg-dg-hover focus-visible:bg-dg-hover'}`}
       onClick={() => { setOpen(false); run(); }}>{label}</button>
   );
   return (
     <div class="relative flex-shrink-0" ref={root}>
-      <button aria-label={`Actions de la version ${v.version_number}`} aria-expanded={open} class="icon-btn" onClick={() => setOpen(o => !o)}><IconMore /></button>
+      <button aria-label={`Actions de la version ${v.version_number}`} aria-expanded={open} class={`icon-btn ${open ? 'bg-dg-hover text-dg-text' : ''}`} onClick={() => setOpen(o => !o)}><IconMore /></button>
       {open && (
-        <div role="menu" class="absolute right-0 top-full mt-1 z-50 w-44 p-1 bg-dg-raised border border-dg-border rounded-dg shadow-xl flex flex-col">
+        <div role="menu" class="absolute right-0 top-full mt-1 z-50 w-44 p-1 bg-dg-bg border border-dg-border rounded-dg shadow-xl flex flex-col">
           {item('Voir le diff', actions.onDiff)}
           {actions.onLocate && item('Voir dans Figma', actions.onLocate)}
           {item('Supprimer la version', actions.onDelete, true)}

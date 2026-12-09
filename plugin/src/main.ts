@@ -20,7 +20,7 @@ let capturedComponents = new Map<string, ComponentInfo>();
 import { IDENTITY_KEY } from './identity.js';
 import { ensureNodeIdentity, propagateIdentity, claimIdentity, readDgId, findByDgId, adoptMovedIdentities, type BranchNode, type IdentifiableNode } from './figmaIdentity.js';
 import { decodeBase64Utf8 } from './utils.js';
-import { listFrames, locateFrame, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
+import { listFrames, locateFrame, topFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
 
 figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 
@@ -28,16 +28,17 @@ figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 function sendFileInfo(fileKey: string) {
   send({ type: 'FILE_INFO', fileKey, fileName: figma.root.name, pageId: figma.currentPage.id, pageName: figma.currentPage.name });
 }
-// Frame sélectionnée dans Figma → mise en avant dans la liste du plugin (un calque intérieur
-// compte pour sa frame de premier niveau).
+// Calque cliqué dans le canvas → sa frame est mise en avant dans le plugin ET suivie
+// (un calque intérieur compte pour sa frame). Jamais sur les pages techniques dg/.
 function sendSelection(): void {
   const page = figma.currentPage;
-  const keys = new Set<string>();
-  for (let n of page.selection as readonly BaseNode[]) {
-    while (n.parent && n.parent.id !== page.id) n = n.parent;
-    if (n.parent) keys.add(frameKey(n as unknown as TrackableNode));
+  const frames = topFrames(page.selection as unknown as Array<{ id: string; parent: never }>, page.id) as unknown as TrackableNode[];
+  if (isCapturablePage(page.name)) {
+    const fresh = frames.filter(n => !isTracked(n));
+    for (const n of fresh) setTracked(n, true);
+    if (fresh.length) sendFrames();
   }
-  send({ type: 'SELECTION', keys: [...keys] });
+  send({ type: 'SELECTION', keys: frames.map(frameKey) });
 }
 figma.on('selectionchange', sendSelection);
 

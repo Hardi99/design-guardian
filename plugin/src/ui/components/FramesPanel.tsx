@@ -4,7 +4,7 @@ import { frameStats } from '../../frameNav.js';
 import { estimateMs, WARN_MS, type FrameEntry } from '../../trackedFrames.js';
 import { timeAgo } from '../../utils.js';
 import { send } from '../api.js';
-import { IconChevron, IconLocate } from './icons.js';
+import { IconChevron } from './icons.js';
 
 function FrameIcon() {
   return (
@@ -106,7 +106,7 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
         return (
           <div key={f.id} ref={el => { if (el) rows.current.set(f.key, el); else rows.current.delete(f.key); }}
             aria-current={isSel ? 'true' : undefined}
-            class={`group flex items-center gap-2 h-8 px-3 text-[12px] hover:bg-dg-hover ${isSel ? 'bg-dg-accent-soft font-medium' : ''}`}>
+            class={`flex items-center gap-2 h-8 pl-2.5 pr-3 border-l-2 text-[12px] ${isSel ? 'border-dg-accent bg-dg-accent-soft font-semibold' : 'border-transparent hover:bg-dg-hover'}`}>
             <input type="checkbox" id={`track-${f.id}`} class="accent-dg-accent cursor-pointer" checked={f.tracked}
               aria-label={`Suivre ${f.name}`}
               onChange={() => send({ type: 'SET_TRACKED', nodeIds: [f.id], tracked: !f.tracked })} />
@@ -125,9 +125,6 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
               <label for={`track-${f.id}`} class={`flex-1 truncate cursor-pointer ${f.tracked ? '' : 'text-dg-text-2'}`}>{f.name}</label>
             )}
             {isSel && <span class="sr-only">sélectionnée</span>}
-            <button type="button" title="Voir dans Figma" aria-label={`Voir ${f.name} dans Figma`}
-              class={`icon-btn flex-shrink-0 ${isSel ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}`}
-              onClick={() => send({ type: 'SHOW_ON_CANVAS', key: f.key })}><IconLocate /></button>
           </div>
         );
       })}
