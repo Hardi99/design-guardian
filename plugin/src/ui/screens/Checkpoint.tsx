@@ -3,6 +3,7 @@ import { useAppStore } from '../../useAppStore.js';
 import { pollPatchNote } from '../../patchNote.js';
 import { awaitCheckpointSummary } from '../../realtime.js';
 import { api, send, session } from '../api.js';
+import { messageOf } from '../errors.js';
 import { appStore, type Version } from '../../store.js';
 import { touchedFrames, captureOutcome, type FrameSummary } from '../../frameNav.js';
 import { deleteVersion } from '../versionActions.js';
@@ -68,7 +69,7 @@ export function CheckpointScreen() {
           body: JSON.stringify({ render_svg_b64: renderSvgB64, render_kind: renderKind ?? 'svg' }),
         }).catch(() => { /* best-effort */ });
       }
-    } catch (e) { setErr((e as Error).message); }
+    } catch (e) { setErr(messageOf(e)); }
     finally { setLoading(false); }
   }, [apiKey, asset.id, branch, snapshot, author, renderSvgB64, renderKind]);
 
@@ -81,7 +82,7 @@ export function CheckpointScreen() {
     if (!saved) return;
     setCancelling(true); setErr(null);
     try { await deleteVersion(apiKey, saved.versionId); setScreen('home'); }
-    catch (e) { setErr((e as Error).message); setCancelling(false); }
+    catch (e) { setErr(messageOf(e)); setCancelling(false); }
   }, [apiKey, saved]);
 
   const openDiff = useCallback(() => {
