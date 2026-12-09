@@ -5,6 +5,8 @@ import { estimateMs, WARN_MS, type FrameEntry } from '../../trackedFrames.js';
 import { timeAgo } from '../../utils.js';
 import { send } from '../api.js';
 import { IconChevron } from './icons.js';
+import { Spinner } from './common.js';
+import { useAppStore } from '../../useAppStore.js';
 
 function FrameIcon() {
   return (
@@ -19,25 +21,19 @@ function FrameIcon() {
 // garde-fou qui l'empêche de reconstruire sans s'en rendre compte le mur mesuré au spike
 // (93,8 s pour les 331 frames d'une page réelle). Une frame avec historique s'ouvre au clic.
 export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen: (f: FrameEntry) => void }) {
-  const [frames, setFrames] = useState<FrameEntry[]>([]);
-  const [pageName, setPageName] = useState('');
-  const [capturable, setCapturable] = useState(true);
+  // Liste gardée dans le store (cf. ui.tsx) : affichée tout de suite au retour sur l'accueil.
+  const list = useAppStore(s => s.framesList);
+  const frames = list?.frames ?? [];
+  const pageName = list?.pageName ?? '';
+  const capturable = list?.capturable ?? true;
   const [q, setQ] = useState('');
-  const [listed, setListed] = useState(false);
   const [selected, setSelected] = useState<string[]>([]); // frames sélectionnées dans Figma (clés)
   const rows = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(() => {
     const h = (e: MessageEvent) => {
-      const m = (e.data?.pluginMessage ?? e.data) as {
-        type?: string; frames?: FrameEntry[]; pageName?: string; capturable?: boolean; keys?: string[];
-      };
-      if (m?.type === 'SELECTION' && m.keys) { setSelected(m.keys); return; }
-      if (m?.type !== 'FRAMES_LIST' || !m.frames) return;
-      setFrames(m.frames);
-      setListed(true);
-      setPageName(m.pageName ?? '');
-      setCapturable(m.capturable ?? true);
+      const m = (e.data?.pluginMessage ?? e.data) as { type?: string; keys?: string[] };
+      if (m?.type === 'SELECTION' && m.keys) setSelected(m.keys);
     };
     window.addEventListener('message', h);
     send({ type: 'REQUEST_FRAMES' });
@@ -61,7 +57,9 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
     );
   }
 
-  if (listed && frames.length === 0) {
+  if (!list) return <Spinner />; // jamais « 0 / 0 » avant la liste
+
+  if (frames.length === 0) {
     return (
       <p class="text-[12px] text-dg-text-2 p-3 leading-snug">
         La page « {pageName} » n'a pas encore de frame. Crée-en une (touche F) pour la suivre.

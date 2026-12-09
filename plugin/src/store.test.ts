@@ -219,3 +219,16 @@ describe('filtre par frame (onglet Toutes les versions)', () => {
     expect(getState().timeline).toEqual([])
   })
 })
+
+// Bug réel (09/12) : après une capture, l'accueil est recréé et affichait « 0 / 0 frames suivies »
+// le temps que Figma renvoie la liste. La dernière liste reçue survit au changement d'écran.
+describe('setFramesList', () => {
+  it('null tant que Figma n’a rien envoyé (jamais « 0 / 0 »), puis la dernière liste reçue', () => {
+    expect(getState().framesList).toBeNull()
+    const list = { frames: [], pageName: 'P', capturable: true, pages: [] }
+    getState().setFramesList(list)
+    getState().setScreen('checkpoint')
+    getState().setScreen('home')
+    expect(getState().framesList).toBe(list)
+  })
+})
