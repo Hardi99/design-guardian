@@ -196,7 +196,7 @@ describe('frame courante', () => {
   it('null au départ ; setFrame la mémorise', () => {
     expect(getState().frame).toBeNull()
     getState().setFrame({ key: 'A', id: 'i', name: 'Accueil' })
-    expect(getState().frame).toEqual({ key: 'A', name: 'Accueil' })
+    expect(getState().frame).toEqual({ key: 'A', id: 'i', name: 'Accueil' })
   })
 
   it('changer d\'asset oublie la frame (elle appartient à l\'asset précédent)', () => {
