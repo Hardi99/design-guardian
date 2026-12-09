@@ -107,3 +107,9 @@ export function diffTabs(frames: readonly FrameSummary[] | null | undefined, fir
 export function initialTab(tabs: readonly FrameSummary[], prefer: { key: string } | null): FrameSummary | null {
   return tabs.find(t => t.key === prefer?.key) ?? tabs[0] ?? null;
 }
+
+/** Réponse de la capture : itération créée, ou rien n'a changé depuis l'itération `since`. */
+export type CaptureOutcome = { kind: 'unchanged'; since: number } | { kind: 'saved'; version: Version };
+export function captureOutcome(res: { unchanged?: boolean; since?: number; version?: Version }): CaptureOutcome {
+  return res.unchanged ? { kind: 'unchanged', since: res.since ?? 0 } : { kind: 'saved', version: res.version! };
+}

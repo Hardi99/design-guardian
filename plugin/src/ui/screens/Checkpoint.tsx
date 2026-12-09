@@ -4,7 +4,7 @@ import { pollPatchNote } from '../../patchNote.js';
 import { awaitCheckpointSummary } from '../../realtime.js';
 import { api, send, session } from '../api.js';
 import { appStore, type Version } from '../../store.js';
-import { touchedFrames, type FrameSummary } from '../../frameNav.js';
+import { touchedFrames, captureOutcome, type FrameSummary } from '../../frameNav.js';
 import { deleteVersion } from '../versionActions.js';
 import { claimForPage } from '../historyPick.js';
 import { Spinner } from '../components/common.js';
@@ -23,6 +23,7 @@ export function CheckpointScreen() {
   const [loading,    setLoading]    = useState(false);
   const [saved,      setSaved]      = useState<{ summary: string | null; changes: number; versionId: string; version: Version } | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [unchanged,  setUnchanged]  = useState<number | null>(null); // rien n'a changé depuis l'itération N
   const [err,        setErr]        = useState<string | null>(null);
 
   const [patchNote,    setPatchNote]    = useState<string | null>(null);
@@ -33,8 +34,8 @@ export function CheckpointScreen() {
     setLoading(true); setErr(null);
     try {
       // Le rendu (image) ne voyage PLUS dans ce POST : il est poussé juste après, hors du
-      // chemin critique, pour que « Version capturée » s'affiche sans attendre son upload.
-      const data = await api<{ version: Version; ai_summary: string | null; analysis: { totalChanges?: number; frames?: FrameSummary[] } | null; render_frames?: Array<{ key: string; id: string }> }>(
+      // chemin critique, pour que « Itération capturée » s'affiche sans attendre son upload.
+      const res = await api<{ unchanged?: boolean; since?: number; version?: Version; ai_summary: string | null; analysis: { totalChanges?: number; frames?: FrameSummary[] } | null; render_frames?: Array<{ key: string; id: string }> }>(
         apiKey, '/api/checkpoints', {
           method: 'POST',
           body: JSON.stringify({
@@ -42,10 +43,14 @@ export function CheckpointScreen() {
             branch_name:     branch,
             figma_node_id:   snapshot.figmaNodeId,
             snapshot_json:   snapshot,
+            skip_unchanged:  true, // rien n'a changé → pas d'itération
             author: { figma_id: author.figma_id, name: author.name, avatar_url: author.avatar_url },
           }),
         }
       );
+      const out = captureOutcome(res);
+      if (out.kind === 'unchanged') { setUnchanged(out.since); return; }
+      const data = { ...res, version: out.version };
       // Finalise le clone d'historique (capturé en pending au snapshot) → restore lossless.
       send({ type: 'STORE_HISTORY_CLONE', nodeId: snapshot.figmaNodeId, versionId: data.version.id, versionNumber: data.version.version_number });
       // Page-centric : rendus des frames nouvelles/modifiées (le serveur dit lesquelles).
@@ -82,7 +87,7 @@ export function CheckpointScreen() {
   const openDiff = useCallback(() => {
     if (!saved) return;
     const s = appStore.getState();
-    s.setFrame(null); s.setSiblings([saved.version]); s.setDiffVersion(saved.version); setScreen('diff');
+    s.setFrame(null); s.setTab(null); s.setSiblings([saved.version]); s.setDiffVersion(saved.version); setScreen('diff');
   }, [saved]);
 
   // Récupération du AI Patch Note (généré en arrière-plan côté serveur).
@@ -122,21 +127,31 @@ export function CheckpointScreen() {
     finally { setRegenerating(false); }
   }, [apiKey, saved]);
 
+  if (unchanged !== null) return (
+    <div class="flex flex-col h-screen bg-dg-bg text-dg-text p-4">
+      <div class="flex-1 flex flex-col items-center justify-center gap-1.5 text-center">
+        <p class="text-[14px] font-semibold">Rien n'a changé</p>
+        <p class="text-[12px] text-dg-text-2">depuis l'itération #{unchanged}. Aucune itération créée.</p>
+      </div>
+      <button class="btn-secondary w-full" onClick={() => setScreen('home')}>Retour à l'historique</button>
+    </div>
+  );
+
   if (saved) {
     const touched = touchedFrames(saved.version.frames);
     return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text p-4">
       <div class="flex-1 flex flex-col justify-center gap-3">
-        <p class="flex items-center gap-1.5 text-dg-success text-[13px] font-semibold"><IconCheck /> Version {saved.version.version_number} capturée</p>
+        <p class="flex items-center gap-1.5 text-dg-success text-[13px] font-semibold"><IconCheck /> Itération #{saved.version.version_number} capturée</p>
         {touched.length > 0 && <p class="text-[12px] text-dg-text-2 truncate">{touched.map(f => f.name).join(', ')}</p>}
         <div class="p-3.5 bg-dg-accent-soft rounded-dg border border-dg-accent-line flex flex-col gap-1.5">
-          <p class="flex items-center gap-1.5 text-[11px] font-semibold text-dg-accent-text"><IconSparkle /> Résumé IA</p>
+          <p class="flex items-center gap-1.5 text-[11px] font-semibold text-dg-accent-text"><IconSparkle /> Résumé</p>
           {patchNote ? (
             <p class="text-[13px] leading-snug">{patchNote}</p>
           ) : saved.changes <= 0 ? (
-            <p class="text-[12px] leading-snug">Aucune modification détectée.</p>
+            <p class="text-[12px] leading-snug">Pas de changement de design.</p>
           ) : patchState === 'pending' ? (
-            <p class="text-[12px] text-dg-text-2 flex items-center gap-2"><Spinner inline /> L'IA rédige le résumé…</p>
+            <p class="text-[12px] text-dg-text-2 flex items-center gap-2"><Spinner inline /> Résumé en cours…</p>
           ) : (
             <div class="flex flex-col gap-2">
               <p class="text-[12px] text-dg-text-2">Résumé indisponible.</p>
@@ -152,9 +167,9 @@ export function CheckpointScreen() {
       <div class="flex flex-col gap-2">
         <div class="flex gap-2">
           <button class="btn-secondary flex-1" onClick={cancel} disabled={cancelling}>{cancelling ? 'Annulation…' : 'Annuler la capture'}</button>
-          <button class="btn-secondary flex-1" onClick={openDiff} disabled={cancelling}>Voir le diff</button>
+          <button class="btn-secondary flex-1" onClick={() => setScreen('home')} disabled={cancelling}>Terminé</button>
         </div>
-        <button class="btn-primary w-full" onClick={() => setScreen('home')} disabled={cancelling}>Terminé</button>
+        <button class="btn-primary w-full" onClick={openDiff} disabled={cancelling}>Comparer</button>
       </div>
     </div>
     );

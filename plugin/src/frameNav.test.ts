@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation, diffTabs, initialTab } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -155,5 +155,15 @@ describe('diffTabs / initialTab', () => {
     expect(initialTab(t, { key: 'Z' })?.key).toBe('A');
     expect(initialTab(t, null)?.key).toBe('A');
     expect(initialTab([], null)).toBeNull();
+  });
+});
+
+describe('captureOutcome', () => {
+  it('rien n’a changé : pas d’itération, on dit depuis laquelle', () => {
+    expect(captureOutcome({ unchanged: true, since: 5 })).toEqual({ kind: 'unchanged', since: 5 });
+  });
+  it('itération créée', () => {
+    const version = v('v6', '2026-12-09');
+    expect(captureOutcome({ version })).toEqual({ kind: 'saved', version });
   });
 });
