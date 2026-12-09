@@ -31,6 +31,9 @@ describe('GET /api/versions/tree — résumé des frames', () => {
     const res = await createApp().request('/api/versions/tree?asset_id=a1', { headers: { 'X-API-Key': 'k' } });
     expect(res.status).toBe(200);
     expect(st.versionsSelect).toContain('frames:analysis_json->frames');
+    expect(st.versionsSelect).toContain('total_changes:analysis_json->totalChanges');
+    expect(st.versionsSelect).toContain('scope_in:analysis_json->scopeIn');
+    expect(st.versionsSelect).toContain('scope_out:analysis_json->scopeOut');
     expect(st.versionsSelect).not.toMatch(/(^|,\s*)analysis_json(\s*,|$)/); // jamais le delta entier
     const body = await res.json() as { versions: Array<{ frames: Array<{ key: string }> }> };
     expect(body.versions[0].frames[0].key).toBe('A');

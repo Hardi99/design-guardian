@@ -13,7 +13,7 @@ const getOpenAI = () => (openai ??= new OpenAIService(getEnv().OPENAI_API_KEY));
 /** Résumé d'un diff, sans l'écrire en base (comparaison de deux versions) : textes de périmètre
  *  compris, sans IA si le design n'a pas bougé. null si l'IA échoue. */
 export async function summarizeDelta(delta: DeltaJSON, authorName: string): Promise<string | null> {
-  if (delta.totalChanges === 0) return scopeNote(delta) ?? 'Aucune modification détectée.';
+  if (delta.totalChanges === 0) return scopeNote(delta) ?? 'Rien n’a changé.';
   try { return withScopeNote(await getOpenAI().generatePatchNote(delta, authorName), delta); } catch { return null; }
 }
 

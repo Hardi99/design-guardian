@@ -11,7 +11,7 @@ export class OpenAIService {
 
   async generatePatchNote(delta: DeltaJSON, authorName: string): Promise<string> {
     if (delta.totalChanges === 0) {
-      return 'Aucune modification détectée. Les éléments sont identiques.';
+      return 'Rien n’a changé.';
     }
 
     const prompt = this.buildPrompt(delta, authorName);
@@ -44,7 +44,7 @@ export class OpenAIService {
   private buildPrompt(delta: DeltaJSON, authorName: string): string {
     const ranked = rankDelta(delta);
     const lines: string[] = [
-      `Auteur de la version : ${authorName}`,
+      `Auteur de l'itération : ${authorName}`,
       `Total changements : ${delta.totalChanges}`,
       '',
     ];

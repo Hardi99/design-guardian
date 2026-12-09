@@ -22,7 +22,7 @@ describe('analyzeSnapshot', () => {
   it('sans version précédente : frames « initial » et texte de première version', () => {
     const a = analyzeSnapshot(null, page(frame('1:1', 'A')));
     expect(a.analysisJson?.frames?.map(f => f.status)).toEqual(['initial']);
-    expect(a.aiSummary).toContain('Première version');
+    expect(a.aiSummary).toContain('Première itération');
     expect(a.needsAi).toBeNull();
   });
 
@@ -31,6 +31,13 @@ describe('analyzeSnapshot', () => {
     expect(a.analysisJson?.totalChanges).toBeGreaterThan(0);
     expect(a.aiSummary).toBeNull();
     expect(a.needsAi).not.toBeNull();
+  });
+});
+
+describe('analyzeSnapshot — capture vide', () => {
+  it('rien n’a changé : « Rien n’a changé. »', () => {
+    const p = page(frame('1:1', 'A'));
+    expect(analyzeSnapshot(p, p).aiSummary).toBe('Rien n’a changé.');
   });
 });
 
@@ -122,7 +129,7 @@ describe('deleteVersion', () => {
     await deleteVersion(s.db as never, s.storage as never, v1);
     expect(s.updates[0].row.parent_id).toBeNull();
     expect((s.updates[0].row.analysis_json as { frames: Array<{ status: string }> }).frames[0].status).toBe('initial');
-    expect(s.updates[0].row.ai_summary).toContain('Première version');
+    expect(s.updates[0].row.ai_summary).toContain('Première itération');
   });
 
   it('dernière version (Annuler) : aucune autre version touchée', async () => {

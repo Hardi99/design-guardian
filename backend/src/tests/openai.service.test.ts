@@ -43,7 +43,7 @@ describe('OpenAIService – zero changes', () => {
   it('returns no-change message without calling OpenAI', async () => {
     const svc = new OpenAIService('test-key');
     const result = await svc.generatePatchNote(makeDelta({ totalChanges: 0 }), 'Alice');
-    expect(result).toBe('Aucune modification détectée. Les éléments sont identiques.');
+    expect(result).toBe('Rien n’a changé.');
     expect(mockCreate).not.toHaveBeenCalled();
   });
 });

@@ -26,7 +26,7 @@ export function analyzeSnapshot(prev: FigmaSnapshot | null, snap: FigmaSnapshot)
   }
   const delta = netDelta(prev, snap);
   if (delta.totalChanges > 0) return { analysisJson: delta, aiSummary: null, needsAi: delta };
-  return { analysisJson: delta, aiSummary: scopeNote(delta) ?? 'Aucune modification détectée.', needsAi: null };
+  return { analysisJson: delta, aiSummary: scopeNote(delta) ?? 'Rien n’a changé.', needsAi: null };
 }
 
 /** Capture où rien n'a bougé : ni le design ni le suivi des frames (jamais la 1re). */
