@@ -14,7 +14,7 @@ export interface FrameSummary {
 /** Versions où la frame est apparue (initial) ou a changé (modified), en ordre chronologique. */
 export function frameHistory(versions: readonly Version[], key: string): Version[] {
   return versions
-    .filter(v => v.frames?.some(f => f.key === key && f.status !== 'unchanged'))
+    .filter(v => v.frames?.some(f => f.key === key && (f.status === 'modified' || (f.status === 'initial' && v.parent_id === null))))
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
@@ -36,7 +36,7 @@ export function defaultHomeTab(versions: readonly Version[]): 'frames' | 'versio
 
 /** Libellé accessible de la carte « Dernier checkpoint » : le résumé IA est ce que le produit vend. */
 export function summaryCardLabel(v: Pick<Version, 'version_number' | 'ai_summary'>): string {
-  return `Dernier checkpoint, version ${v.version_number}${v.ai_summary ? ` — ${v.ai_summary}` : ''}`;
+  return `Dernière itération, #${v.version_number}${v.ai_summary ? ` — ${v.ai_summary}` : ''}`;
 }
 
 /** Frames touchées à une version (nouvelles ou modifiées) : entrées du diff « toutes versions ». */
@@ -82,8 +82,8 @@ type Link = { id: string; version_number: number; parent_id: string | null };
 export function deleteConfirmText(versions: readonly Link[], v: Link): string {
   const next = versions.find(x => x.parent_id === v.id);
   const prev = versions.find(x => x.id === v.parent_id);
-  const after = !next ? '' : prev ? ` La v${next.version_number} sera comparée à la v${prev.version_number}.` : ` La v${next.version_number} devient la première version.`;
-  return `Supprimer la version ${v.version_number} ? Son diff, son résumé et sa copie d’historique seront effacés.${after} Ton design dans Figma ne change pas.`;
+  const after = !next ? '' : prev ? ` L’itération #${next.version_number} sera comparée à la #${prev.version_number}.` : ` L’itération #${next.version_number} devient la première.`;
+  return `Supprimer l’itération #${v.version_number} ? Sa comparaison, son résumé et sa copie d’historique seront effacés.${after} Ton design dans Figma ne change pas.`;
 }
 
 /** L'image du diff peut-elle encore arriver ? (chargement en cours, ou capture récente dont le

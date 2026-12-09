@@ -169,7 +169,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         <div class="mx-3 mt-3 p-3.5 rounded-dg bg-dg-accent-soft border border-dg-accent-line flex-shrink-0">
           <p class="flex items-center gap-1.5 text-[13px] font-semibold"><span class="text-dg-accent-text"><IconSparkle size={14} /></span> Ton design a maintenant une mémoire</p>
           <p class="text-[12px] text-dg-text-2 mt-1 leading-snug">
-            Coche les frames à suivre, puis capture. À chaque version, l'IA résume ce qui a changé.
+            Choisis les frames à suivre, puis capture. Chaque capture où le design change devient une itération.
           </p>
         </div>
       )}

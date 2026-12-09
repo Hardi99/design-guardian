@@ -20,6 +20,11 @@ describe('frameHistory', () => {
     expect(frameHistory(versions, 'B').map(x => x.id)).toEqual(['v1', 'v2']);
   });
 
+  it('une frame entrée dans le suivi plus tard n’y compte pas comme itération (c’est un repère)', () => {
+    const later = [...versions, { ...v('v4', '2026-09-04', [['C', 'initial'], ['A', 'modified']]), parent_id: 'v3' }];
+    expect(frameHistory(later, 'C')).toEqual([]);
+  });
+
   it('frame inconnue → historique vide', () => {
     expect(frameHistory(versions, 'Z')).toEqual([]);
   });
@@ -71,11 +76,11 @@ describe('defaultHomeTab', () => {
 describe('summaryCardLabel', () => {
   it("annonce le résumé IA aux lecteurs d'écran", () => {
     expect(summaryCardLabel({ ...v('v3', '2026-09-01'), version_number: 3, ai_summary: 'Le bouton passe au vert.' }))
-      .toBe('Dernier checkpoint, version 3 — Le bouton passe au vert.');
+      .toBe('Dernière itération, #3 — Le bouton passe au vert.');
   });
   it('sans résumé → seulement la version', () => {
     expect(summaryCardLabel({ ...v('v3', '2026-09-01'), version_number: 3, ai_summary: null }))
-      .toBe('Dernier checkpoint, version 3');
+      .toBe('Dernière itération, #3');
   });
 });
 
@@ -114,14 +119,14 @@ describe('deleteConfirmText — confirmation de suppression', () => {
   const n = (k: number) => ({ id: `v${k}`, version_number: k, parent_id: k > 1 ? `v${k - 1}` : null });
   const chain = [n(7), n(8), n(9)];
   it('version du milieu : dit à quoi la suivante sera comparée', () => {
-    expect(deleteConfirmText(chain, chain[1])).toBe('Supprimer la version 8 ? Son diff, son résumé et sa copie d’historique seront effacés. La v9 sera comparée à la v7. Ton design dans Figma ne change pas.');
+    expect(deleteConfirmText(chain, chain[1])).toBe('Supprimer l’itération #8 ? Sa comparaison, son résumé et sa copie d’historique seront effacés. L’itération #9 sera comparée à la #7. Ton design dans Figma ne change pas.');
   });
   it('dernière version : pas de phrase sur la suivante', () => {
-    expect(deleteConfirmText(chain, chain[2])).toBe('Supprimer la version 9 ? Son diff, son résumé et sa copie d’historique seront effacés. Ton design dans Figma ne change pas.');
+    expect(deleteConfirmText(chain, chain[2])).toBe('Supprimer l’itération #9 ? Sa comparaison, son résumé et sa copie d’historique seront effacés. Ton design dans Figma ne change pas.');
   });
   it('première version : la suivante devient la première', () => {
     const c = [{ id: 'v1', version_number: 1, parent_id: null }, { id: 'v2', version_number: 2, parent_id: 'v1' }];
-    expect(deleteConfirmText(c, c[0])).toContain('La v2 devient la première version.');
+    expect(deleteConfirmText(c, c[0])).toContain('L’itération #2 devient la première.');
   });
 });
 

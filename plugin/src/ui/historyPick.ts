@@ -37,6 +37,6 @@ export function claimForPage(assets: Asset[], assetId: string, pageId: string, p
 export function pageOptions(pages: Array<{ id: string; name: string }>, assets: Asset[]) {
   return pages.map(p => {
     const n = assets.filter(a => a.page_id === p.id).reduce((s, a) => s + (a.version_count ?? 0), 0);
-    return { id: p.id, label: n ? `${p.name} · ${n} version${n > 1 ? 's' : ''}` : p.name };
+    return { id: p.id, label: n ? `${p.name} · ${n} itération${n > 1 ? 's' : ''}` : p.name };
   });
 }
