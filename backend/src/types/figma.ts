@@ -111,6 +111,7 @@ export interface FigmaSnapshot {
   figmaNodeName: string;
   capturedAt: string;
   root: NodeSnapshot;
+  pageKeys?: string[]; // id et dg_id des nœuds de 1er niveau de la page : frame décochée ≠ supprimée
 }
 
 // A single property change between two snapshots
@@ -182,5 +183,5 @@ export interface DeltaJSON {
   // Page-centric : frames entrées/sorties du PÉRIMÈTRE de suivi entre deux checkpoints.
   // JAMAIS confondues avec added/removed — le design n'a pas changé, le périmètre si.
   scopeIn?:  Array<{ id: string; name: string }>;
-  scopeOut?: Array<{ id: string; name: string }>;
+  scopeOut?: Array<{ id: string; name: string; deleted?: true }>; // deleted : plus sur la page (sinon décochée)
 }

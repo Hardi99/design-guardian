@@ -75,6 +75,7 @@ export interface NodeSnapshot {
 
 export interface FigmaSnapshot {
   figmaNodeId: string; figmaNodeName: string; capturedAt: string; root: NodeSnapshot;
+  pageKeys?: string[]; // id et dg_id des nœuds de 1er niveau : le serveur distingue décochée / supprimée
 }
 
 // ─── Plugin author (from figma.currentUser) ───────────────────────────────────

@@ -30,7 +30,11 @@ export function classifyScopeChanges(
   const prev = prevSnap.root.children ?? [];
 
   const scopeIn  = cur.filter(c => !prev.some(p => same(c, p))).map(({ id, name }) => ({ id, name }));
-  const scopeOut = prev.filter(p => !cur.some(c => same(c, p))).map(({ id, name }) => ({ id, name }));
+  // Sortie du suivi : décochée (encore sur la page) ou supprimée. Sans la liste des frames de
+  // la page (plugin ancien), on ne sait pas : « retirée du suivi » par défaut.
+  const onPage = currentSnap.pageKeys ? new Set(currentSnap.pageKeys) : null;
+  const scopeOut = prev.filter(p => !cur.some(c => same(c, p))).map(({ id, name, dg_id }) =>
+    onPage && !onPage.has(id) && !(dg_id && onPage.has(dg_id)) ? { id, name, deleted: true as const } : { id, name });
   if (scopeIn.length === 0 && scopeOut.length === 0) return delta;
 
   const inIds  = new Set(scopeIn.map(f => f.id));
@@ -62,21 +66,16 @@ export function firstCheckpointNote(frames: Named[]): string {
 
 // Une frame sortie du suivi (décochée, coupée, supprimée) disparaît des diffs suivants : sans
 // ce texte, le designer ne sait pas qu'elle n'est plus protégée.
-type Scope = { scopeIn?: Named[]; scopeOut?: Named[] };
-const s = (f: Named[]) => (f.length > 1 ? 's' : '');
+type Out = Named & { deleted?: boolean };
+type Scope = { scopeIn?: Named[]; scopeOut?: Out[] };
+const part = (f: Named[], one: string, many: string, rest: string) =>
+  f.length ? `${f.length > 1 ? many : one} ${rest} : ${list(f)}` : '';
 
 export function scopeNote({ scopeIn = [], scopeOut = [] }: Scope): string | null {
   const parts = [
-    scopeIn.length  ? `${scopeIn.length > 1 ? 'Nouvelles frames suivies' : 'Nouvelle frame suivie'} : ${list(scopeIn)}` : '',
-    scopeOut.length ? `Frame${s(scopeOut)} plus suivie${s(scopeOut)} : ${list(scopeOut)}` : '',
+    part(scopeIn, 'Ajoutée', 'Ajoutées', 'au suivi'),
+    part(scopeOut.filter(f => !f.deleted), 'Retirée', 'Retirées', 'du suivi'),
+    part(scopeOut.filter(f => f.deleted), 'Supprimée', 'Supprimées', 'de la page'),
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
-}
-
-export function withScopeNote(summary: string, { scopeIn = [], scopeOut = [] }: Scope): string {
-  return [
-    summary,
-    scopeIn.length  ? `+ ${list(scopeIn)} suivie${s(scopeIn)}` : '',
-    scopeOut.length ? `− ${list(scopeOut)} plus suivie${s(scopeOut)}` : '',
-  ].filter(Boolean).join(' · ');
 }

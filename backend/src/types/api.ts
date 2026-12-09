@@ -137,6 +137,7 @@ const nodeSnapshotSchema: z.ZodType = z.lazy(() =>
 const figmaSnapshotSchema = z.object({
   figmaNodeId: z.string(), figmaNodeName: z.string(),
   capturedAt: z.string(), root: nodeSnapshotSchema,
+  pageKeys: z.array(z.string().max(200)).max(20000).optional(),
 });
 
 export const createCheckpointSchema = z.object({

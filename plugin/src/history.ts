@@ -10,7 +10,8 @@ export type HistoryEntry =
 export interface FrameFilter { key: string; id: string }
 
 const isFirst = (v: Version) => v.parent_id === null;
-const names = (xs: Array<{ name: string }>) => xs.map(x => x.name).join(', ');
+const part = (xs: Array<{ name: string }>, one: string, many: string, rest: string) =>
+  xs.length ? `${xs.length > 1 ? many : one} ${rest} : ${xs.map(x => x.name).join(', ')}` : '';
 
 /** Itération : 1re capture, design modifié, ou version ancienne sans analyse (dans le doute, on montre). */
 export function isIteration(v: Version): boolean {
@@ -27,10 +28,13 @@ function markers(v: Version, f: FrameFilter | null): HistoryEntry[] {
   if (isFirst(v)) return [];
   const inF = (v.frames ?? []).filter(x => x.status === 'initial' && (!f || x.key === f.key));
   const outF = (v.scope_out ?? []).filter(x => !f || x.id === f.id);
-  const out: HistoryEntry[] = [];
-  if (inF.length) out.push({ kind: 'marker', version: v, text: `${names(inF)} suivie${inF.length > 1 ? 's' : ''}` });
-  if (outF.length) out.push({ kind: 'marker', version: v, text: `${names(outF)} plus suivie${outF.length > 1 ? 's' : ''}` });
-  return out;
+  // Une seule ligne par capture : décochée (encore sur la page) ≠ supprimée de la page.
+  const text = [
+    part(inF, 'Ajoutée', 'Ajoutées', 'au suivi'),
+    part(outF.filter(x => !x.deleted), 'Retirée', 'Retirées', 'du suivi'),
+    part(outF.filter(x => x.deleted), 'Supprimée', 'Supprimées', 'de la page'),
+  ].filter(Boolean).join(' · ');
+  return text ? [{ kind: 'marker', version: v, text }] : [];
 }
 
 function keep(v: Version, f: FrameFilter | null): boolean {

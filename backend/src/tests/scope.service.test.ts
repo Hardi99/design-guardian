@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { classifyScopeChanges } from '../services/scope.service.js';
-import { firstCheckpointNote, scopeNote, withScopeNote } from '../services/scope.service.js';
+import { firstCheckpointNote, scopeNote } from '../services/scope.service.js';
 import type { DeltaJSON, FigmaSnapshot } from '../types/figma.js';
 
 const frame = (id: string, name: string, childId: string) => ({
@@ -117,20 +117,33 @@ describe('textes de périmètre — sans IA, jamais « Aucune modification » tr
   it('au-delà de 3 noms : « + N autres »', () => {
     expect(firstCheckpointNote(fr('A', 'B', 'C', 'D', 'E'))).toBe('Première itération · 5 frames suivies : A, B, C + 2 autres');
   });
-  it('frames entrées dans le suivi : texte seul, ou ajouté au résumé IA', () => {
-    expect(scopeNote({ scopeIn: fr('Panier') })).toBe('Nouvelle frame suivie : Panier');
-    expect(scopeNote({ scopeIn: fr('A', 'B') })).toBe('Nouvelles frames suivies : A, B');
+  it('frames ajoutées au suivi', () => {
+    expect(scopeNote({ scopeIn: fr('Panier') })).toBe('Ajoutée au suivi : Panier');
+    expect(scopeNote({ scopeIn: fr('A', 'B') })).toBe('Ajoutées au suivi : A, B');
     expect(scopeNote({})).toBeNull();
-    expect(withScopeNote('Couleur du bouton changée.', { scopeIn: fr('Panier') })).toBe('Couleur du bouton changée. · + Panier suivie');
-    expect(withScopeNote('Couleur du bouton changée.', { scopeIn: [] })).toBe('Couleur du bouton changée.');
   });
-  // Bug réel (test du 20/11) : Test01 et Test02 coupées, le résumé ne disait que « Nouvelle frame suivie : Test03 ».
-  it('frames sorties du suivi (décochées, coupées, supprimées) : dites aussi', () => {
-    expect(scopeNote({ scopeOut: fr('Test01') })).toBe('Frame plus suivie : Test01');
-    expect(scopeNote({ scopeIn: fr('Test03'), scopeOut: fr('Test01', 'Test02') }))
-      .toBe('Nouvelle frame suivie : Test03 · Frames plus suivies : Test01, Test02');
-    expect(withScopeNote('Couleur du bouton changée.', { scopeIn: fr('Panier'), scopeOut: fr('Accueil') }))
-      .toBe('Couleur du bouton changée. · + Panier suivie · − Accueil plus suivie');
-    expect(withScopeNote('Texte modifié.', { scopeOut: fr('A', 'B') })).toBe('Texte modifié. · − A, B plus suivies');
+  // Bug réel (test du 20/11) : Test01 et Test02 coupées, le résumé ne disait que la frame ajoutée.
+  // « plus suivie » mélangeait deux cas : décochée (toujours sur la page) et supprimée.
+  it('frames sorties : retirées du suivi (décochées) ou supprimées de la page', () => {
+    expect(scopeNote({ scopeOut: fr('Test01') })).toBe('Retirée du suivi : Test01');
+    expect(scopeNote({ scopeOut: [{ id: '1', name: 'Test01', deleted: true }] })).toBe('Supprimée de la page : Test01');
+    expect(scopeNote({ scopeIn: fr('Test03'), scopeOut: [{ id: '1', name: 'Test01', deleted: true }, { id: '2', name: 'Test02', deleted: true }, { id: '4', name: 'Test04' }] }))
+      .toBe('Ajoutée au suivi : Test03 · Retirée du suivi : Test04 · Supprimées de la page : Test01, Test02');
+  });
+});
+
+describe('classifyScopeChanges — décochée ou supprimée', () => {
+  const prev = page([frame('a', 'Accueil', 'a1'), { ...frame('b', 'Panier', 'b1'), dg_id: 'DG-B' }]);
+  const cur  = (pageKeys?: string[]) => ({ ...page([frame('a', 'Accueil', 'a1')]), ...(pageKeys ? { pageKeys } : {}) });
+
+  it('toujours sur la page (id ou dg_id) → retirée du suivi', () => {
+    expect(classifyScopeChanges(delta({}), cur(['a', 'b']), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier' }]);
+    expect(classifyScopeChanges(delta({}), cur(['a', 'DG-B']), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier' }]);
+  });
+  it('absente de la page → supprimée', () => {
+    expect(classifyScopeChanges(delta({}), cur(['a']), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier', deleted: true }]);
+  });
+  it('plugin ancien (sans liste des frames de la page) → retirée du suivi par défaut', () => {
+    expect(classifyScopeChanges(delta({}), cur(), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier' }]);
   });
 });

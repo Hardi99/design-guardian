@@ -58,6 +58,13 @@ input[type="checkbox"]:disabled { opacity: .4; }
   .chip {
     @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium;
   }
+  /* Rangée de puces qui défile : fondu à droite (signale la suite) et barre fine. La marge de
+     droite laisse la dernière puce hors du fondu une fois la rangée défilée jusqu'au bout. */
+  .scroll-fade {
+    scrollbar-width: thin;
+    padding-right: 24px;
+    mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+  }
 }
 
 /* WCAG 2.4.7 — Focus visible pour tous les éléments interactifs. Dans @layer base : une

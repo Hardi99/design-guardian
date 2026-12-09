@@ -70,12 +70,12 @@ describe('summarizeDelta', () => {
 
   it('design inchangé : frames sorties/entrées dites sans appeler l’IA', async () => {
     const d = { totalChanges: 0, scopeOut: [{ id: '1', name: 'Test01' }] } as unknown as DeltaJSON;
-    expect(await summarizeDelta(d, 'Alice')).toBe('Frame plus suivie : Test01');
+    expect(await summarizeDelta(d, 'Alice')).toBe('Retirée du suivi : Test01');
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 
-  it('design modifié : résumé IA complété par les frames sorties du suivi', async () => {
+  it('design modifié : résumé IA seul (le suivi est dit par le repère de l’historique)', async () => {
     const d = { totalChanges: 2, scopeOut: [{ id: '1', name: 'Test01' }] } as unknown as DeltaJSON;
-    expect(await summarizeDelta(d, 'Alice')).toBe('Résumé IA · − Test01 plus suivie');
+    expect(await summarizeDelta(d, 'Alice')).toBe('Résumé IA');
   });
 });

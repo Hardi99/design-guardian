@@ -8,6 +8,8 @@ import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
 import { messageOf } from '../errors.js';
 import { pageOptions } from '../historyPick.js';
+import { isCaptureShortcut, captureHint } from '../shortcuts.js';
+import { onTabKey } from '../tabNav.js';
 import { clearDiffCache } from '../diff/DiffScreen.js';
 import { Header, PlanBadge } from '../components/Header.js';
 import { HomeMenu } from '../components/HomeMenu.js';
@@ -37,6 +39,8 @@ function PageSelect({ pages }: { pages: Array<{ id: string; name: string }> }) {
 }
 
 // Puce de filtre de l'onglet « Toutes les versions ».
+const HOME_TABS = ['frames', 'versions'] as const;
+
 function FilterChip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
     <button aria-pressed={on} onClick={onClick}
@@ -99,6 +103,15 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
       .finally(() => setLoading(false));
   }, [apiKey, asset.id, reload]);
 
+  // Ctrl+Entrée / ⌘+Entrée : Capturer (sauf sans frame suivie, ou boîte de dialogue ouverte).
+  const canCapture = tracked?.length !== 0 && !toDelete;
+  useEffect(() => {
+    if (!canCapture) return;
+    const onKey = (e: KeyboardEvent) => { if (isCaptureShortcut(e)) { e.preventDefault(); send({ type: 'REQUEST_SNAPSHOT' }); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canCapture]);
+
   // Cache stale-while-revalidate (timeline instantanée) + nom de la page courante pour l'en-tête.
   useEffect(() => {
     const handler = (e: MessageEvent) => {
@@ -117,6 +130,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const visible = versions.filter(v => v.branch_name === branch);
   // Filtre sans puce visible (frame plus suivie, ou moins de 2 frames suivies) : ignoré.
   const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key));
+  const entries = historyEntries(visible, active);
   const latest  = latestIteration(visible);
   const tab     = tabChoice ?? defaultHomeTab(visible);
   const since   = sinceLastVisit(visible, seen);
@@ -160,8 +174,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
 
       {visible.length > 0 ? (
         <div role="tablist" aria-label="Affichage" class="mx-3 mt-3 p-0.5 flex gap-0.5 rounded-full bg-dg-raised border border-dg-border flex-shrink-0">
-          {(['frames', 'versions'] as const).map(t => (
-            <button key={t} role="tab" aria-selected={tab === t}
+          {HOME_TABS.map((t, i) => (
+            <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="home-panel" tabIndex={tab === t ? 0 : -1}
+              onKeyDown={e => onTabKey(e, i, HOME_TABS.length, j => setTab(HOME_TABS[j]))}
               class={`flex-1 py-1 rounded-full text-[11px] font-medium transition-colors ${tab === t ? 'bg-dg-bg text-dg-text shadow-sm' : 'text-dg-text-2 hover:text-dg-text'}`}
               onClick={() => setTab(t)}>{t === 'frames' ? 'Frames' : 'Toutes les versions'}</button>
           ))}
@@ -176,7 +191,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         </div>
       )}
 
-      <div class="flex-1 overflow-y-auto" data-scroll-area>
+      <div class="flex-1 overflow-y-auto" data-scroll-area {...(visible.length > 0 ? { id: 'home-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}` } : {})}>
         {err && <p role="alert" class="text-dg-danger text-[11px] p-3">{err}</p>}
         {tab === 'frames' || visible.length === 0
           ? <FramesPanel versions={visible} onOpen={openFrame} />
@@ -185,20 +200,28 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
             : (
               <>
                 {chips.length > 1 && (
-                  <div class="flex gap-1 px-3 pt-3 overflow-x-auto" role="group" aria-label="Filtrer par frame">
+                  <div class="flex gap-1 pl-3 pt-3 pb-1 overflow-x-auto scroll-fade" role="group" aria-label="Filtrer par frame">
                     <FilterChip on={!active} label="Toutes" onClick={() => setFilter(null)} />
                     {chips.map(f => <FilterChip key={f.key} on={active?.key === f.key} label={f.name}
                       onClick={() => setFilter({ key: f.key, id: f.id, name: f.name })} />)}
                   </div>
                 )}
+                {active && entries.length === 0 ? (
+                  // Filtre sans résultat : la frame n'a encore aucune itération (suivie depuis peu, jamais modifiée).
+                  <div class="px-3 py-6 text-center">
+                    <p class="text-[12px] text-dg-text-2">Aucune itération pour « {active.name} » pour l'instant.</p>
+                    <button class="btn-secondary mt-3 py-1 px-3" onClick={() => setFilter(null)}>Voir toutes les frames</button>
+                  </div>
+                ) : (
                 <div class="relative px-3 py-2">
                   <div class="absolute left-[15.5px] top-0 bottom-0 w-px bg-dg-border" />
-                  {historyEntries(visible, active).map(e => e.kind === 'marker'
+                  {entries.map(e => e.kind === 'marker'
                     ? <MarkerRow key={`${e.version.id}-${e.text}`} text={e.text} at={e.version.created_at} />
                     : <VersionRow key={e.version.id} v={e.version} frames={e.frames} onClick={() => openDiff(e.version)}
                         actions={{ onDiff: () => openDiff(e.version), onLocate: locateOf(e.version), onValidate: () => void validate(e.version),
                           onDelete: () => { setDelErr(null); setToDelete(e.version); } }} />)}
                 </div>
+                )}
               </>
             )}
       </div>
@@ -207,7 +230,8 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         {tracked?.length === 0 && (
           <p class="text-[12px] text-dg-text-2 text-center">Coche au moins une frame à suivre pour capturer.</p>
         )}
-        <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}>
+        <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}
+          title={`Capturer (${captureHint(navigator.platform)})`} aria-keyshortcuts="Control+Enter Meta+Enter">
           <IconCamera /> <span class="truncate">{captureLabel(tracked ?? [])}</span>
         </button>
       </div>
