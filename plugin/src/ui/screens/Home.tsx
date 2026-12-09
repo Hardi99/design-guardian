@@ -28,7 +28,7 @@ function PageSelect({ pages }: { pages: Array<{ id: string; name: string }> }) {
       <span class="sr-only">Page</span>
       <select class="appearance-none bg-transparent truncate w-full pr-4 cursor-pointer font-semibold focus-visible:outline-none"
         value={session.pageId} onChange={e => send({ type: 'GO_TO_PAGE', pageId: (e.target as HTMLSelectElement).value })}>
-        {pageOptions(pages, assets).map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+        {pageOptions(pages, assets).map(o => <option class="text-center" key={o.id} value={o.id}>{o.label}</option>)}
       </select>
       <span class="absolute right-0 pointer-events-none rotate-90"><IconChevron /></span>
     </label>
