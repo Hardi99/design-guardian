@@ -15,7 +15,7 @@ export function NodeDetail({ node, renderUrl, prevRenderUrl, currentFrame, prevF
     <div class="flex flex-col overflow-y-auto">
       <div class="px-4 py-3 border-b border-dg-border">
         <p class="text-[13px] font-semibold text-dg-text truncate" title={node.nodeName}>{node.nodeName}
-          <span class="text-dg-text-3 font-mono ml-1 text-[10px]">{node.nodeType}</span></p>
+          <span class="text-dg-text-3 font-mono ml-1 text-[11px]">{node.nodeType}</span></p>
       </div>
       <div class="flex border-b border-dg-border">
         <div class="flex-1 min-h-[96px] max-h-32 p-2 border-r border-dg-border overflow-hidden flex flex-col items-center justify-center gap-1">

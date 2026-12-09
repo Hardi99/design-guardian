@@ -175,7 +175,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         </div>
       )}
 
-      <div class="flex-1 overflow-y-auto">
+      <div class="flex-1 overflow-y-auto" data-scroll-area>
         {err && <p role="alert" class="text-dg-danger text-[11px] p-3">{err}</p>}
         {tab === 'frames' || visible.length === 0
           ? <FramesPanel versions={visible} onOpen={openFrame} />

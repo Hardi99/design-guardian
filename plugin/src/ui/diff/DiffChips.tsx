@@ -6,7 +6,7 @@ export function DiffChips({ counts, beforeMode, showDerived, approximate, onTogg
   onToggleBefore: () => void; onToggleDerived: () => void;
 }) {
   return (
-    <div class="absolute top-2 left-2 right-2 flex flex-wrap items-center gap-1.5 text-[10px] z-10">
+    <div class="absolute top-2 left-2 right-2 flex flex-wrap items-center gap-1.5 text-[11px] z-10">
       <span class="chip bg-dg-info/15 text-dg-info">{counts.modified} modifiés</span>
       {counts.added > 0   && <span class="chip bg-dg-success/15 text-dg-success">{counts.added} ajoutés</span>}
       {counts.removed > 0 && <span class="chip bg-dg-danger/15 text-dg-danger border border-dashed border-dg-danger/60">{counts.removed} supprimés</span>}
