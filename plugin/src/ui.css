@@ -60,13 +60,16 @@ input[type="checkbox"]:disabled { opacity: .4; }
   }
 }
 
-/* WCAG 2.4.7 — Focus visible pour tous les éléments interactifs */
-button:focus-visible,
-[role="button"]:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--color-dg-accent);
-  outline-offset: 2px;
+/* WCAG 2.4.7 — Focus visible pour tous les éléments interactifs. Dans @layer base : une
+   classe utilitaire (ex. focus-visible:outline-none) peut la remplacer. */
+@layer base {
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--color-dg-accent);
+    outline-offset: 2px;
+  }
 }
 
 /* Réglage système « réduire les animations » : on coupe rotations, pulsations et transitions. */
