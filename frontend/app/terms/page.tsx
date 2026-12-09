@@ -10,7 +10,7 @@ export default function TermsPage() {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Objet</h2>
         <p>
-          Design Guardian est un plugin Figma de gestion de versions (checkpoints, diff géométrique, résumé IA).
+          Design Guardian est un plugin Figma de gestion de versions (itérations, comparaison au 0,01 px, résumé IA).
         </p>
       </section>
 

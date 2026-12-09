@@ -52,7 +52,7 @@ export default function LinkPage() {
           {state === 'ready' && (
             <>
               <p className="text-sm text-muted-foreground">
-                Lier le plugin de <strong>{figmaName ?? 'cet utilisateur Figma'}</strong> à votre compte ? Vos checkpoints utiliseront votre abonnement.
+                Lier le plugin de <strong>{figmaName ?? 'cet utilisateur Figma'}</strong> à votre compte ? Vos itérations utiliseront votre abonnement.
               </p>
               <Button onClick={confirm} disabled={confirming}>
                 {confirming ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirmer la liaison'}
