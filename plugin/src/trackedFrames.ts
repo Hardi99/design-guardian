@@ -113,3 +113,13 @@ export function assignFloating(candidates: readonly Box[], hosts: readonly Box[]
   }
   return out;
 }
+
+/** Frames de premier niveau (enfants directs de la page) des calques sélectionnés, sans doublon. */
+export function topFrames<N extends { id: string; parent: N | null }>(selection: readonly N[], pageId: string): N[] {
+  const out = new Map<string, N>();
+  for (let n of selection) {
+    while (n.parent && n.parent.id !== pageId) n = n.parent;
+    if (n.parent) out.set(n.id, n);
+  }
+  return [...out.values()];
+}

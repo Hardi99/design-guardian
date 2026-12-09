@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -106,4 +106,36 @@ describe('sinceLastVisit — « Depuis ta dernière visite »', () => {
     expect([s.from.id, s.to.id, s.count]).toEqual(['v1', 'v4', 3]);
     expect(s.frames).toEqual([{ key: 'A', name: 'A', author: 'Léa' }, { key: 'B', name: 'B', author: 'Sam' }]);
   });
+});
+
+describe('captureLabel — bouton de capture', () => {
+  it('dit ce qui sera capturé', () => {
+    expect(captureLabel([])).toBe('Capturer');
+    expect(captureLabel(['Test02'])).toBe('Capturer Test02');
+    expect(captureLabel(['A', 'B', 'C'])).toBe('Capturer 3 frames');
+  });
+});
+
+describe('deleteConfirmText — confirmation de suppression', () => {
+  const n = (k: number) => ({ id: `v${k}`, version_number: k, parent_id: k > 1 ? `v${k - 1}` : null });
+  const chain = [n(7), n(8), n(9)];
+  it('version du milieu : dit à quoi la suivante sera comparée', () => {
+    expect(deleteConfirmText(chain, chain[1])).toBe('Supprimer la version 8 ? Son diff, son résumé et sa copie d’historique seront effacés. La v9 sera comparée à la v7. Ton design dans Figma ne change pas.');
+  });
+  it('dernière version : pas de phrase sur la suivante', () => {
+    expect(deleteConfirmText(chain, chain[2])).toBe('Supprimer la version 9 ? Son diff, son résumé et sa copie d’historique seront effacés. Ton design dans Figma ne change pas.');
+  });
+  it('première version : la suivante devient la première', () => {
+    const c = [{ id: 'v1', version_number: 1, parent_id: null }, { id: 'v2', version_number: 2, parent_id: 'v1' }];
+    expect(deleteConfirmText(c, c[0])).toContain('La v2 devient la première version.');
+  });
+});
+
+// Bug réel (12/2026) : juste après une capture, le diff affichait 1 s un écran « Première
+// version » avant que l'image arrive. Tant qu'une image peut encore arriver : on attend.
+describe('renderWaiting — attendre l’image ou dire qu’elle manque', () => {
+  const now = Date.parse('2026-12-09T15:00:00Z');
+  it('chargement en cours → attendre', () => expect(renderWaiting(false, '2026-01-01T00:00:00Z', now)).toBe(true));
+  it('version capturée il y a moins de 2 min → son image est en route', () => expect(renderWaiting(true, '2026-12-09T14:59:10Z', now)).toBe(true));
+  it('vieille version sans image → elle manque', () => expect(renderWaiting(true, '2026-12-09T14:50:00Z', now)).toBe(false));
 });

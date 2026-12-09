@@ -1,12 +1,13 @@
-import { useState, useEffect, useCallback } from 'preact/hooks';
+import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { useAppStore } from '../../useAppStore.js';
 import { pollPatchNote } from '../../patchNote.js';
 import { awaitCheckpointSummary } from '../../realtime.js';
 import { api, send, session } from '../api.js';
-import { appStore } from '../../store.js';
+import { appStore, type Version } from '../../store.js';
+import { touchedFrames, type FrameSummary } from '../../frameNav.js';
+import { deleteVersion } from '../versionActions.js';
 import { claimForPage } from '../historyPick.js';
 import { Spinner } from '../components/common.js';
-import { Header } from '../components/Header.js';
 import { IconCheck, IconSparkle } from '../components/icons.js';
 
 export function CheckpointScreen() {
@@ -20,7 +21,8 @@ export function CheckpointScreen() {
   const setScreen    = useAppStore(s => s.setScreen);
 
   const [loading,    setLoading]    = useState(false);
-  const [saved,      setSaved]      = useState<{ summary: string | null; changes: number; versionId: string } | null>(null);
+  const [saved,      setSaved]      = useState<{ summary: string | null; changes: number; versionId: string; version: Version } | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [err,        setErr]        = useState<string | null>(null);
 
   const [patchNote,    setPatchNote]    = useState<string | null>(null);
@@ -31,8 +33,8 @@ export function CheckpointScreen() {
     setLoading(true); setErr(null);
     try {
       // Le rendu (image) ne voyage PLUS dans ce POST : il est poussé juste après, hors du
-      // chemin critique, pour que "Checkpoint sauvegardé" s'affiche sans attendre son upload.
-      const data = await api<{ version: { id: string; version_number: number }; ai_summary: string | null; analysis: { totalChanges?: number } | null; render_frames?: Array<{ key: string; id: string }> }>(
+      // chemin critique, pour que « Version capturée » s'affiche sans attendre son upload.
+      const data = await api<{ version: Version; ai_summary: string | null; analysis: { totalChanges?: number; frames?: FrameSummary[] } | null; render_frames?: Array<{ key: string; id: string }> }>(
         apiKey, '/api/checkpoints', {
           method: 'POST',
           body: JSON.stringify({
@@ -49,12 +51,12 @@ export function CheckpointScreen() {
       // Page-centric : rendus des frames nouvelles/modifiées (le serveur dit lesquelles).
       if (data.render_frames?.length) send({ type: 'RENDER_FRAMES', versionId: data.version.id, frames: data.render_frames });
       // L'historique suit désormais cette page (et compte une version de plus dans le sélecteur).
-      const assets = claimForPage(appStore.getState().assets, asset.id, session.pageId);
+      const assets = claimForPage(appStore.getState().assets, asset.id, session.pageId, snapshot.figmaNodeName);
       appStore.getState().setAssets(assets);
       appStore.getState().setAsset(assets.find(a => a.id === asset.id) ?? asset);
-      setSaved({ summary: data.ai_summary, changes: data.analysis?.totalChanges ?? 0, versionId: data.version.id });
+      setSaved({ summary: data.ai_summary, changes: data.analysis?.totalChanges ?? 0, versionId: data.version.id, version: { ...data.version, frames: data.analysis?.frames ?? null } });
       // Upload différé du rendu (best-effort, non bloquant) : si ça échoue, le viewer
-      // retombe sur la reconstruction — aucune conséquence sur la validité du checkpoint.
+      // retombe sur la reconstruction — aucune conséquence sur la validité de la version.
       if (renderSvgB64) {
         void api(apiKey, `/api/checkpoints/${data.version.id}/render`, {
           method: 'POST',
@@ -64,6 +66,24 @@ export function CheckpointScreen() {
     } catch (e) { setErr((e as Error).message); }
     finally { setLoading(false); }
   }, [apiKey, asset.id, branch, snapshot, author, renderSvgB64, renderKind]);
+
+  // Capture en un clic : le bouton de l'accueil enregistre directement (plus d'écran intermédiaire).
+  const started = useRef(false);
+  useEffect(() => { if (!started.current) { started.current = true; void save(); } }, [save]);
+
+  // « Annuler » juste après la capture : la version est supprimée, comme si elle n'avait pas existé.
+  const cancel = useCallback(async () => {
+    if (!saved) return;
+    setCancelling(true); setErr(null);
+    try { await deleteVersion(apiKey, saved.versionId); setScreen('home'); }
+    catch (e) { setErr((e as Error).message); setCancelling(false); }
+  }, [apiKey, saved]);
+
+  const openDiff = useCallback(() => {
+    if (!saved) return;
+    const s = appStore.getState();
+    s.setFrame(null); s.setSiblings([saved.version]); s.setDiffVersion(saved.version); setScreen('diff');
+  }, [saved]);
 
   // Récupération du AI Patch Note (généré en arrière-plan côté serveur).
   // Primaire : PUSH via Realtime (le backend broadcaste dès le résumé prêt).
@@ -102,10 +122,13 @@ export function CheckpointScreen() {
     finally { setRegenerating(false); }
   }, [apiKey, saved]);
 
-  if (saved) return (
+  if (saved) {
+    const touched = touchedFrames(saved.version.frames);
+    return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text p-4">
       <div class="flex-1 flex flex-col justify-center gap-3">
-        <p class="flex items-center gap-1.5 text-dg-success text-[13px] font-semibold"><IconCheck /> Checkpoint enregistré</p>
+        <p class="flex items-center gap-1.5 text-dg-success text-[13px] font-semibold"><IconCheck /> Version {saved.version.version_number} capturée</p>
+        {touched.length > 0 && <p class="text-[12px] text-dg-text-2 truncate">{touched.map(f => f.name).join(', ')}</p>}
         <div class="p-3.5 bg-dg-accent-soft rounded-dg border border-dg-accent-line flex flex-col gap-1.5">
           <p class="flex items-center gap-1.5 text-[11px] font-semibold text-dg-accent-text"><IconSparkle /> Résumé IA</p>
           {patchNote ? (
@@ -124,14 +147,22 @@ export function CheckpointScreen() {
           )}
           {saved.changes > 0 && <p class="text-[11px] text-dg-text-2">{saved.changes} modification(s)</p>}
         </div>
+        {err && <p role="alert" class="text-dg-danger text-[11px]">{err}</p>}
       </div>
-      <button class="btn-secondary w-full" onClick={() => setScreen('home')}>Retour à l'accueil</button>
+      <div class="flex flex-col gap-2">
+        <div class="flex gap-2">
+          <button class="btn-secondary flex-1" onClick={cancel} disabled={cancelling}>{cancelling ? 'Annulation…' : 'Annuler la capture'}</button>
+          <button class="btn-secondary flex-1" onClick={openDiff} disabled={cancelling}>Voir le diff</button>
+        </div>
+        <button class="btn-primary w-full" onClick={() => setScreen('home')} disabled={cancelling}>Terminé</button>
+      </div>
     </div>
-  );
+    );
+  }
 
   // Feedback franc pendant la capture : un écran plein plutôt qu'un simple libellé de bouton,
   // pour que le clic ait un effet visible immédiat (la latence perçue chutait sans ça).
-  if (loading) return (
+  if (loading || !err) return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text items-center justify-center gap-3">
       <Spinner />
       <p class="text-[13px] font-medium">Capture en cours…</p>
@@ -139,18 +170,13 @@ export function CheckpointScreen() {
     </div>
   );
 
+  // Échec de la capture : on le dit, on propose de réessayer.
   return (
-    <div class="flex flex-col h-screen bg-dg-bg text-dg-text">
-      <Header title="Nouveau checkpoint" onBack={() => setScreen('home')} />
-      <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
-        <div class="p-3 bg-dg-raised rounded-dg border border-dg-border">
-          <p class="text-[11px] text-dg-text-2 mb-0.5">Capturé</p>
-          <p class="text-[13px] font-medium">{snapshot.figmaNodeName}</p>
-        </div>
-        {err && <p role="alert" class="text-dg-danger text-[11px]">{err}</p>}
-      </div>
-      <div class="p-3 border-t border-dg-border">
-        <button class="btn-primary w-full" onClick={save}>Enregistrer le checkpoint</button>
+    <div class="flex flex-col h-screen bg-dg-bg text-dg-text items-center justify-center gap-3 p-4 text-center">
+      <p role="alert" class="text-dg-danger text-[12px]">Capture impossible : {err}</p>
+      <div class="flex gap-2">
+        <button class="btn-secondary" onClick={() => setScreen('home')}>Retour</button>
+        <button class="btn-primary" onClick={save}>Réessayer</button>
       </div>
     </div>
   );

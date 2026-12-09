@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  hashSnapshot, latestCopy, pickHistoryClone, framesToPrune, planPageRestore, restoreSummary, stalePending,
+  hashSnapshot, latestCopy, pickHistoryClone, framesToPrune, planPageRestore, restoreSummary, stalePending, dropVersion,
   type HistoryFrameInfo,
 } from './restoreClone.js';
 
@@ -93,5 +93,22 @@ describe('stalePending — copies en attente abandonnées (captures simultanées
   });
   it('ne touche jamais aux copies validées', () => {
     expect(stalePending([f({ id: 'ok', versionNumber: 1, versionIds: ['v1'] })], now, H)).toEqual([]);
+  });
+});
+
+describe('dropVersion — copies après la suppression d’une version', () => {
+  it('retire la version des copies ; supprime une copie qui ne couvre plus rien', () => {
+    const frames = [
+      f({ id: 'seule', versionIds: ['v2'], gold: ['v2'], versionNumber: 2 }),
+      f({ id: 'partagee', key: 'B', versionIds: ['v1', 'v2'], versionNumber: 1 }),
+      f({ id: 'autre', key: 'C', versionIds: ['v3'], versionNumber: 3 }),
+    ];
+    expect(dropVersion(frames, 'v2')).toEqual({
+      remove: ['seule'],
+      update: [{ id: 'partagee', versionIds: ['v1'], gold: [] }],
+    });
+  });
+  it('une copie en attente (aucune version) n’est pas touchée', () => {
+    expect(dropVersion([f({ id: 'attente', pending: true })], 'v2')).toEqual({ remove: [], update: [] });
   });
 });

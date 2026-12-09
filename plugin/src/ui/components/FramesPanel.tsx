@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import type { Version } from '../../store.js';
 import { frameStats } from '../../frameNav.js';
 import { estimateMs, WARN_MS, type FrameEntry } from '../../trackedFrames.js';
@@ -24,12 +24,15 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
   const [capturable, setCapturable] = useState(true);
   const [q, setQ] = useState('');
   const [listed, setListed] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]); // frames sélectionnées dans Figma (clés)
+  const rows = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(() => {
     const h = (e: MessageEvent) => {
       const m = (e.data?.pluginMessage ?? e.data) as {
-        type?: string; frames?: FrameEntry[]; pageName?: string; capturable?: boolean;
+        type?: string; frames?: FrameEntry[]; pageName?: string; capturable?: boolean; keys?: string[];
       };
+      if (m?.type === 'SELECTION' && m.keys) { setSelected(m.keys); return; }
       if (m?.type !== 'FRAMES_LIST' || !m.frames) return;
       setFrames(m.frames);
       setListed(true);
@@ -40,6 +43,9 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
     send({ type: 'REQUEST_FRAMES' });
     return () => window.removeEventListener('message', h);
   }, []);
+
+  // Une frame sélectionnée dans Figma défile dans la vue.
+  useEffect(() => { if (selected.length === 1) rows.current.get(selected[0])?.scrollIntoView({ block: 'nearest' }); }, [selected]);
 
   const tracked = frames.filter(f => f.tracked);
   const ms = estimateMs(frames);
@@ -96,9 +102,12 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
       {shown.map(f => {
         const stats = frameStats(versions, f.key);
         const hasHistory = stats.versions > 0;
+        const isSel = selected.includes(f.key);
         return (
-          <div key={f.id} class="flex items-center gap-2 h-8 px-3 text-[12px] hover:bg-dg-hover">
-            <input type="checkbox" id={`track-${f.id}`} class="accent-dg-accent cursor-pointer" checked={f.tracked}
+          <div key={f.id} ref={el => { if (el) rows.current.set(f.key, el); else rows.current.delete(f.key); }}
+            aria-current={isSel ? 'true' : undefined}
+            class={`flex items-center gap-2 h-8 pl-2.5 pr-3 border-l-2 text-[12px] ${isSel ? 'border-dg-accent bg-dg-accent-soft font-semibold' : 'border-transparent hover:bg-dg-hover'}`}>
+            <input type="checkbox" id={`track-${f.id}`} checked={f.tracked}
               aria-label={`Suivre ${f.name}`}
               onChange={() => send({ type: 'SET_TRACKED', nodeIds: [f.id], tracked: !f.tracked })} />
             <FrameIcon />
@@ -115,6 +124,7 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
             ) : (
               <label for={`track-${f.id}`} class={`flex-1 truncate cursor-pointer ${f.tracked ? '' : 'text-dg-text-2'}`}>{f.name}</label>
             )}
+            {isSel && <span class="sr-only">sélectionnée</span>}
           </div>
         );
       })}

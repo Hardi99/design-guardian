@@ -94,7 +94,7 @@ export type MainToUI =
   | { type: 'PAGE_CHANGED'; pageId: string; pageName: string } // l'utilisateur a changé de page dans Figma
   | { type: 'PRESENCE'; here: string[]; elsewhere: string[]; offer: boolean } // tri d'un projet partagé (cf. fileSplit.ts)
   | { type: 'SPLIT_READY'; fileKey: string; previous: string } // nouvel id écrit dans le fichier
-  | { type: 'FRAME_RENDERED'; versionId: string; key: string; b64: string; kind: 'svg' | 'png' } // un rendu de frame prêt
+  | { type: 'FRAME_RENDERED'; versionId: string; key: string; b64: string; kind: 'svg' | 'png'; bg?: string } // un rendu de frame prêt (bg = fond de la frame)
   | { type: 'INIT_ERROR'; message: string } // démarrage impossible (ex. fichier en lecture seule sans identifiant)
   | { type: 'BRANCH_CREATED'; branchName: string }
   | { type: 'BRANCH_SWITCHED'; branchName: string }
@@ -106,6 +106,7 @@ export type MainToUI =
   | { type: 'SEEN'; assetId: string; versionNumber: number | null }
   // Page-centric : toutes les frames de la page courante, suivies ou non.
   // `capturable` est false sur une page dg/* → l'UI explique AVANT que l'utilisateur clique.
+  | { type: 'SELECTION'; keys: string[] } // frames sélectionnées dans Figma (clés)
   | { type: 'FRAMES_LIST'; frames: FrameEntry[]; pageName: string; capturable: boolean; pages: Array<{ id: string; name: string }> };
 
 // Minimal delta shape for canvas restoration (structural subset of DeltaJSON)
@@ -119,7 +120,10 @@ export type UIToMain =
   | { type: 'REQUEST_SNAPSHOT' }
   | { type: 'RETRY_INIT' }
   | { type: 'CHECK_PRESENCE'; identities: AssetIdentity[] }
-  | { type: 'RENDER_FRAMES'; versionId: string; frames: Array<{ key: string; id: string }> } // rendus par frame (après le POST)
+  | { type: 'RENDER_FRAMES'; versionId: string; frames: Array<{ key: string; id: string }>; fromCopies?: boolean } // rendus par frame (après le POST) ; fromCopies = jamais la frame actuelle
+  | { type: 'RETRY_RENDERS' } // à l'ouverture : relance les rendus restés en route
+  | { type: 'DELETE_VERSION'; versionId: string } // version supprimée : copies et rendus en attente
+  | { type: 'RENDER_DONE'; versionId: string; key: string } // rendu bien reçu par le serveur
   | { type: 'SPLIT_BEGIN' }
   | { type: 'SPLIT_DISMISS'; assetIds: string[] } // « Ignorer » : mémorisé dans le fichier
   | { type: 'SPLIT_ROLLBACK'; fileKey: string } // la séparation a échoué côté serveur : on remet l'ancien id

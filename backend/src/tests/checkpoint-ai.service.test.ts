@@ -22,7 +22,7 @@ vi.mock('../services/metrics.service.js', () => ({ aiSummariesGeneratedTotal: { 
 vi.mock('../services/notification.service.js', () => ({ sendCheckpointNotification: mockSendCheckpoint }));
 vi.mock('../config/env.js', () => ({ getEnv: () => ({ OPENAI_API_KEY: 'k' }) }));
 
-import { generateAndStoreSummary } from '../services/checkpoint-ai.service.js';
+import { generateAndStoreSummary, summarizeDelta } from '../services/checkpoint-ai.service.js';
 
 const delta = { totalChanges: 3 } as unknown as DeltaJSON;
 
@@ -61,5 +61,21 @@ describe('generateAndStoreSummary', () => {
     expect(ok).toBe(false);
     expect(mockInc).toHaveBeenCalledWith({ status: 'error' });
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+});
+
+// « Depuis ta dernière visite » : mêmes textes de périmètre que le résumé d'une capture.
+describe('summarizeDelta', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('design inchangé : frames sorties/entrées dites sans appeler l’IA', async () => {
+    const d = { totalChanges: 0, scopeOut: [{ id: '1', name: 'Test01' }] } as unknown as DeltaJSON;
+    expect(await summarizeDelta(d, 'Alice')).toBe('Frame plus suivie : Test01');
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('design modifié : résumé IA complété par les frames sorties du suivi', async () => {
+    const d = { totalChanges: 2, scopeOut: [{ id: '1', name: 'Test01' }] } as unknown as DeltaJSON;
+    expect(await summarizeDelta(d, 'Alice')).toBe('Résumé IA · − Test01 plus suivie');
   });
 });

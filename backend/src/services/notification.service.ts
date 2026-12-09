@@ -51,10 +51,10 @@ export async function sendCheckpointNotification(opts: {
   const { to, authorName, projectName, branchName, versionNumber, aiSummary } = opts;
   return sendEmail(
     to,
-    `[Design Guardian] Nouveau checkpoint — ${projectName}`,
+    `[Design Guardian] Nouvelle version — ${projectName}`,
     `
     <div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-      <h2 style="color:#18181b;margin-bottom:8px">Nouveau checkpoint sauvegardé</h2>
+      <h2 style="color:#18181b;margin-bottom:8px">Nouvelle version capturée</h2>
       <p style="color:#52525b;margin-bottom:16px">
         <strong>${authorName}</strong> a sauvegardé la version <strong>v${versionNumber}</strong>
         sur la branche <code style="background:#f4f4f5;padding:2px 6px;border-radius:4px">${branchName}</code>

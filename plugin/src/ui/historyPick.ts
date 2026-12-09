@@ -24,9 +24,13 @@ export async function ensureHistory(assets: Asset[], ctx: Ctx, create: () => Pro
   return pickHistory(assets, ctx) ?? { ...await create(), page_id: null, version_count: 0 };
 }
 
-/** Après une capture réussie : l'historique suit désormais la page, avec une version de plus. */
-export function claimForPage(assets: Asset[], assetId: string, pageId: string): Asset[] {
-  return assets.map(a => a.id === assetId ? { ...a, page_id: pageId, version_count: (a.version_count ?? 0) + 1 } : a);
+/** Après une capture réussie : l'historique suit désormais la page, avec une version de plus.
+ *  À la 1re, il prend le nom de la page (le serveur fait de même). */
+export function claimForPage(assets: Asset[], assetId: string, pageId: string, pageName?: string): Asset[] {
+  return assets.map(a => a.id !== assetId ? a : {
+    ...a, page_id: pageId, version_count: (a.version_count ?? 0) + 1,
+    ...(!a.version_count && pageName ? { name: pageName } : {}),
+  });
 }
 
 /** Options du sélecteur de page : « Nom · N versions » pour les pages qui ont un historique. */

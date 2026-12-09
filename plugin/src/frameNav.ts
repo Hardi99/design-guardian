@@ -77,3 +77,25 @@ export function sinceLastVisit(versions: readonly Version[], seen: number | null
   for (const v of news) for (const f of touchedFrames(v.frames)) frames.set(f.key, { key: f.key, name: f.name, author: v.author_name });
   return { from, to: news[news.length - 1], count: news.length, frames: [...frames.values()] };
 }
+
+/** Libellé du bouton : ce qui sera capturé (une frame par son nom, sinon leur nombre). */
+export function captureLabel(tracked: readonly string[]): string {
+  if (tracked.length === 0) return 'Capturer';
+  return tracked.length === 1 ? `Capturer ${tracked[0]}` : `Capturer ${tracked.length} frames`;
+}
+
+type Link = { id: string; version_number: number; parent_id: string | null };
+/** Confirmation de suppression : ce qui disparaît, et à quoi la version suivante sera comparée. */
+export function deleteConfirmText(versions: readonly Link[], v: Link): string {
+  const next = versions.find(x => x.parent_id === v.id);
+  const prev = versions.find(x => x.id === v.parent_id);
+  const after = !next ? '' : prev ? ` La v${next.version_number} sera comparée à la v${prev.version_number}.` : ` La v${next.version_number} devient la première version.`;
+  return `Supprimer la version ${v.version_number} ? Son diff, son résumé et sa copie d’historique seront effacés.${after} Ton design dans Figma ne change pas.`;
+}
+
+/** L'image du diff peut-elle encore arriver ? (chargement en cours, ou capture récente dont le
+ *  rendu se fabrique). Sinon elle manque vraiment. */
+export const RENDER_GRACE_MS = 2 * 60_000;
+export function renderWaiting(heavyDone: boolean, createdAt: string, now: number): boolean {
+  return !heavyDone || now - Date.parse(createdAt) < RENDER_GRACE_MS;
+}

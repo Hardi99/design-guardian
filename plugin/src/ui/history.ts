@@ -10,8 +10,11 @@ export async function openHistory(apiKey: string, assets: Asset[], currentId: st
   const { setAsset, setAssets, setScreen, setInitErr } = appStore.getState();
   try {
     const asset = await ensureHistory(assets, { pageId: session.pageId, currentId }, async () => {
+      // Page technique dg/ (jamais capturable) : son nom n'a rien à faire sur un historique.
+      // Un historique vide est réutilisé par la prochaine page, renommé à sa 1re capture.
+      const pageName = session.pageName.startsWith('dg/') ? '' : session.pageName;
       const { asset: created } = await api<{ asset: Asset }>(apiKey, '/api/assets', {
-        method: 'POST', body: JSON.stringify({ name: session.pageName || session.fileName || 'Historique', asset_type: 'ui', scope: 'page' }),
+        method: 'POST', body: JSON.stringify({ name: pageName || session.fileName || 'Historique', asset_type: 'ui', scope: 'page' }),
       });
       return created;
     });

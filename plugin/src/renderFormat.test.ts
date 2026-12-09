@@ -1,9 +1,35 @@
 import { describe, it, expect } from 'vitest';
-import { chooseFormat, SVG_MAX_B64 } from './renderFormat';
+import { chooseFormat, SVG_MAX_B64, frameBackground, withSvgBackground } from './renderFormat';
 
 describe('chooseFormat', () => {
   it('SVG léger → svg', () => expect(chooseFormat(500_000)).toBe('svg'));
   it('SVG lourd (images embarquées) → png', () => expect(chooseFormat(3_000_000)).toBe('png'));
   it('pile au seuil → svg (≤)', () => expect(chooseFormat(SVG_MAX_B64)).toBe('svg'));
   it('juste au-dessus → png', () => expect(chooseFormat(SVG_MAX_B64 + 1)).toBe('png'));
+});
+
+// Bug réel (Aurèle, 12/2026) : case « Afficher dans les exports » décochée sur le remplissage de
+// la frame → le canvas montre du blanc, l'export est transparent. L'aperçu doit montrer le canvas.
+describe('frameBackground — couleur de fond de la frame', () => {
+  const solid = (r: number, g: number, b: number, over: Record<string, unknown> = {}) => ({ type: 'SOLID', color: { r, g, b }, ...over });
+  it('remplissage uni visible → couleur CSS', () => {
+    expect(frameBackground([solid(1, 1, 1)])).toBe('rgba(255,255,255,1)');
+  });
+  it('le remplissage du dessus gagne ; masqué ignoré ; opacité gardée', () => {
+    expect(frameBackground([solid(1, 0, 0), solid(0, 0, 1, { opacity: 0.5 }), solid(0, 1, 0, { visible: false })])).toBe('rgba(0,0,255,0.5)');
+  });
+  it('aucun remplissage uni (vide, dégradé, image) → null', () => {
+    expect(frameBackground([])).toBeNull();
+    expect(frameBackground([{ type: 'IMAGE' }])).toBeNull();
+  });
+});
+
+describe('withSvgBackground', () => {
+  it('ajoute un fond sous tout le contenu', () => {
+    expect(withSvgBackground('<svg width="10" height="5" xmlns="x"><path d=""/></svg>', 'red'))
+      .toBe('<svg width="10" height="5" xmlns="x"><rect width="100%" height="100%" fill="red"/><path d=""/></svg>');
+  });
+  it('prologue XML avant la balise svg : inchangé hors insertion', () => {
+    expect(withSvgBackground('<?xml version="1.0"?><svg a="1"></svg>', 'red')).toBe('<?xml version="1.0"?><svg a="1"><rect width="100%" height="100%" fill="red"/></svg>');
+  });
 });

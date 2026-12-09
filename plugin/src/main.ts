@@ -4,13 +4,14 @@
 
 import type { MainToUI, UIToMain, NodeSnapshot, FigmaFill, FigmaStroke, FigmaVectorPath, FigmaEffect, FigmaSnapshot } from './types';
 import type { Asset, Version } from './store.js';
-import { chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
+import { frameBackground, chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
 import { computeCornerRadii, type CornerInput } from './cornerRadii.js';
 import { changedProps, pickMatch, planResize } from './restoreDiff.js';
-import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, type HistoryFrameInfo } from './restoreClone.js';
+import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
 import { decideFileId, isValidFileId, generateFileId, FILE_ID_KEY } from './fileId.js';
 import { classifyPresence, shouldOfferSplit, parseDismissed, SPLIT_DISMISSED_KEY } from './fileSplit.js';
 import { autoLayoutOf, strokeOf, spreadOf, variantOf, collectComponents, type ComponentInfo, type TreeLike, type AutoLayoutLike, type PaintLike, type EffectLike } from './capture.js';
+import { addPending, removePending, freshPending, renderSource, PENDING_RENDER_MAX_AGE_MS, type PendingRender } from './pendingRenders.js';
 
 // Composants principaux des instances de la capture en cours, lus en passe préalable
 // (getMainComponentAsync est asynchrone, extractSnapshot ne l'est pas — et sert de rappel
@@ -19,7 +20,7 @@ let capturedComponents = new Map<string, ComponentInfo>();
 import { IDENTITY_KEY } from './identity.js';
 import { ensureNodeIdentity, propagateIdentity, claimIdentity, readDgId, findByDgId, adoptMovedIdentities, type BranchNode, type IdentifiableNode } from './figmaIdentity.js';
 import { decodeBase64Utf8 } from './utils.js';
-import { listFrames, locateFrame, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
+import { listFrames, locateFrame, topFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
 
 figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 
@@ -27,6 +28,20 @@ figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 function sendFileInfo(fileKey: string) {
   send({ type: 'FILE_INFO', fileKey, fileName: figma.root.name, pageId: figma.currentPage.id, pageName: figma.currentPage.name });
 }
+// Calque cliqué dans le canvas → sa frame est mise en avant dans le plugin ET suivie
+// (un calque intérieur compte pour sa frame). Jamais sur les pages techniques dg/.
+function sendSelection(): void {
+  const page = figma.currentPage;
+  const frames = topFrames(page.selection as unknown as Array<{ id: string; parent: never }>, page.id) as unknown as TrackableNode[];
+  if (isCapturablePage(page.name)) {
+    const fresh = frames.filter(n => !isTracked(n));
+    for (const n of fresh) setTracked(n, true);
+    if (fresh.length) sendFrames();
+  }
+  send({ type: 'SELECTION', keys: frames.map(frameKey) });
+}
+figma.on('selectionchange', sendSelection);
+
 figma.on('currentpagechange', () => {
   send({ type: 'PAGE_CHANGED', pageId: figma.currentPage.id, pageName: figma.currentPage.name });
   sendFrames(); // l'accueil affiche les frames (et le sélecteur) de la nouvelle page
@@ -101,7 +116,11 @@ figma.ui.onmessage = async (raw: unknown) => {
     case 'CREATE_BRANCH':     await handleCreateBranch(msg.branchName); break;
     case 'SWITCH_BRANCH':     await handleSwitchBranch(msg.branchName); break;
     case 'PROTECT_HISTORY':   await protectHistory(msg.versionId, msg.gold); break;
-    case 'STORE_HISTORY_CLONE': await handleStoreHistoryClone(msg.nodeId, msg.versionId, msg.versionNumber); break;
+    case 'STORE_HISTORY_CLONE':
+      // Mémorisé : les rendus de cette version attendent que ses copies soient marquées.
+      storing = handleStoreHistoryClone(msg.nodeId, msg.versionId, msg.versionNumber);
+      await storing;
+      break;
     case 'RESTORE_TO_FIGMA':  await handleRestoreToFigma(msg.versionId, msg.snapshot, msg.render_svg_b64); break;
     case 'PERSIST_STATE':
       await figma.clientStorage.setAsync('dg_cache_' + msg.fileKey, { apiKey: msg.apiKey, plan: msg.plan, assets: msg.assets });
@@ -166,21 +185,38 @@ figma.ui.onmessage = async (raw: unknown) => {
       break;
     case 'RENDER_FRAMES': {
       // Rendus par frame, demandés APRÈS le POST (le serveur sait lesquelles ont changé).
-      // Frame introuvable ou export raté : aucun message pour elle (« Rendu indisponible. »).
-      await ensurePagesLoaded();
-      for (const f of msg.frames) {
-        const node = await figma.getNodeByIdAsync(f.id).catch(() => null);
-        if (!node || node.type === 'DOCUMENT' || node.type === 'PAGE') continue;
-        const r = await exportRender(node as SceneNode);
-        if (r) send({ type: 'FRAME_RENDERED', versionId: msg.versionId, key: f.key, b64: r.b64, kind: r.kind });
-      }
+      // Notés AVANT de rendre : un plugin fermé ou un Figma qui plante en route ne les perd plus.
+      const items = msg.frames.map(f => ({ versionId: msg.versionId, key: f.key, id: f.id, hash: msg.fromCopies ? undefined : captureHashes.get(f.key) }));
+      await updatePending(l => addPending(l, items, Date.now()));
+      await storing; // copies de la version marquées (cf. STORE_HISTORY_CLONE)
+      await renderPending(items.map(i => ({ ...i, at: Date.now() })));
       break;
     }
+    case 'RETRY_RENDERS': // à l'ouverture : les rendus restés en route la dernière fois
+      await renderPending(await updatePending(l => freshPending(l, Date.now(), PENDING_RENDER_MAX_AGE_MS)));
+      break;
+    case 'DELETE_VERSION': { // version supprimée côté serveur : ses copies et ses rendus en attente partent avec
+      await updatePending(l => l.filter(p => p.versionId !== msg.versionId));
+      const hist = await historyPage(false);
+      if (!hist) break;
+      const { remove, update } = dropVersion(readHistoryFrames(hist), msg.versionId);
+      for (const u of update) {
+        const c = hist.children.find(n => n.id === u.id);
+        c?.setPluginData('dg_history_versions', JSON.stringify(u.versionIds));
+        c?.setPluginData('dg_history_version', '');
+        c?.setPluginData('dg_history_gold', JSON.stringify(u.gold));
+      }
+      for (const id of remove) hist.children.find(n => n.id === id)?.remove();
+      break;
+    }
+    case 'RENDER_DONE': // l'UI a bien envoyé ce rendu au serveur
+      await updatePending(l => removePending(l, msg.versionId, msg.key));
+      break;
     case 'PERSIST_VERSION_CACHE':
       await figma.clientStorage.setAsync('dg_vcache_' + msg.assetId, { versions: msg.versions, branches: msg.branches });
       break;
 
-    case 'REQUEST_FRAMES': sendFrames(); break;
+    case 'REQUEST_FRAMES': sendFrames(); sendSelection(); break;
 
     case 'SHOW_ON_CANVAS': {
       // Page courante d'abord (aucun chargement) ; sinon toutes les pages (chargement différé).
@@ -596,6 +632,43 @@ function readHistoryFrames(page: PageNode): HistoryFrameInfo[] {
   });
 }
 
+// ─── Rendus en attente (cf. pendingRenders.ts) ────────────────────────────────
+
+let storing: Promise<void> = Promise.resolve();      // marquage des copies de la dernière sauvegarde
+const captureHashes = new Map<string, string>();      // empreinte de chaque frame de la dernière capture
+let pendingOp: Promise<PendingRender[]> = Promise.resolve([]);
+
+/** Lecture-modification-écriture de la liste du fichier, une à la fois (messages concurrents). */
+function updatePending(fn: (list: PendingRender[]) => PendingRender[]): Promise<PendingRender[]> {
+  const key = 'dg_renders_' + figma.root.getPluginData(FILE_ID_KEY);
+  pendingOp = pendingOp.catch(() => []).then(async () => {
+    const next = fn((await figma.clientStorage.getAsync(key) as PendingRender[] | undefined) ?? []);
+    await figma.clientStorage.setAsync(key, next);
+    return next;
+  });
+  return pendingOp;
+}
+
+// Rend chaque frame depuis la copie d'historique de sa version (état exact), sinon depuis la
+// frame actuelle si elle n'a pas bougé. Rien d'honnête à rendre → retiré de la liste.
+// Export raté → laissé dans la liste, relancé à la prochaine ouverture.
+async function renderPending(list: PendingRender[]): Promise<void> {
+  if (list.length === 0) return;
+  const hist = await historyPage(false);
+  const copies = hist ? readHistoryFrames(hist) : [];
+  for (const p of list) {
+    const copyId = pickHistoryClone(copies, p.versionId, p.key);
+    const live = copyId ? null : await figma.getNodeByIdAsync(p.id).catch(() => null);
+    const liveNode = live && live.type !== 'DOCUMENT' && live.type !== 'PAGE' ? live as SceneNode : null;
+    const src = renderSource(p, copyId, liveNode ? hashSnapshot(extractSnapshot(liveNode)) : undefined);
+    const node = src.kind === 'copy' ? hist?.children.find(c => c.id === src.nodeId) : src.kind === 'live' ? liveNode : undefined;
+    if (!node) { await updatePending(l => removePending(l, p.versionId, p.key)); continue; }
+    const r = await exportRender(node);
+    const fills = 'fills' in node && Array.isArray(node.fills) ? node.fills as readonly Paint[] : [];
+    if (r) send({ type: 'FRAME_RENDERED', versionId: p.versionId, key: p.key, b64: r.b64, kind: r.kind, bg: frameBackground(fills) ?? undefined });
+  }
+}
+
 // Capture → sauvegarde : identifiant de CETTE capture (ses copies en attente le portent) et dernières
 // copies des frames inchangées, qui couvriront aussi la nouvelle version.
 let pendingCover: { pageId: string; captureId: string; copyIds: string[] } | null = null;
@@ -605,6 +678,8 @@ const PENDING_MAX_AGE_MS = 3_600_000; // 1 h : absorbe les horloges décalées e
 // copie ; les autres seront couvertes par celle-ci. Copies « en attente » jusqu'à la sauvegarde.
 async function prepareCopies(pageId: string, frames: Array<{ node: SceneNode; snap: NodeSnapshot }>): Promise<void> {
   pendingCover = null;
+  captureHashes.clear(); // calculées hors du try : servent aussi au rendu si les copies échouent
+  for (const { snap } of frames) captureHashes.set(snap.dg_id || snap.id, hashSnapshot(snap));
   try {
     const hist = await historyPage(true);
     if (!hist) return;
@@ -616,7 +691,7 @@ async function prepareCopies(pageId: string, frames: Array<{ node: SceneNode; sn
     const cover: string[] = [];
     for (const { node, snap } of frames) {
       const key = snap.dg_id || snap.id;
-      const hash = hashSnapshot(snap);
+      const hash = captureHashes.get(key)!;
       const last = latestCopy(copies, key);
       if (last && last.hash === hash) { cover.push(last.id); continue; }
       if (!('clone' in node)) continue;

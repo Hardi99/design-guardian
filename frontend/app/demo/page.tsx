@@ -66,7 +66,7 @@ export default function DemoPage() {
             </h3>
             <p className="text-muted-foreground mb-6 max-w-xl mx-auto">
               Installez le plugin depuis Figma Community, puis créez un compte pour
-              débloquer les checkpoints illimités et la facturation.
+              gérer votre abonnement.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <a

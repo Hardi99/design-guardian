@@ -27,11 +27,10 @@ const plans: Plan[] = [
     planId: null,
     features: [
       { text: "1 projet Figma", included: true },
-      { text: "10 checkpoints max", included: true },
+      { text: "Versions illimitées", included: true },
       { text: "1 branche", included: true },
       { text: "Diff géométrique 0,01px", included: true },
       { text: "AI Patch Note", included: true },
-      { text: "Historique illimité", included: false },
       { text: "Multi-branches", included: false },
       { text: "Rapport d'approbation", included: false },
     ],
@@ -47,7 +46,6 @@ const plans: Plan[] = [
     planId: 'pro',
     features: [
       { text: "Projets illimités", included: true },
-      { text: "Checkpoints illimités", included: true },
       { text: "Branches illimitées", included: true },
       { text: "Diff géométrique 0,01px", included: true },
       { text: "AI Patch Note", included: true },

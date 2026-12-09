@@ -1,89 +1,72 @@
 import { describe, it, expect, vi } from 'vitest';
 
 /**
- * Integration test: POST /api/checkpoints — free-plan checkpoint limit (10 max / asset).
- *
- * Call chain under test:
- *  1. pluginMiddleware  → from('projects').select('id,plan').eq(api_key).maybeSingle()
- *                         → { id:'p1', plan:'free' }
- *  2. zValidator(createCheckpointSchema) → body valid
- *  3. Asset ownership → from('assets').select(...).eq(id).eq(project_id).single()
- *                         → { id:'a1', project_id:'p1', name:'A' }  (asset exists, passes)
- *  4. Plan check: plan==='free' → from('versions').select('id',{count:'exact',head:true}).eq(asset_id)
- *                         → { count:10 }  →  10 >= 10  → 403
- *
- * Meaningfulness: if the free-plan branch (`if (c.get('plan') === 'free')`) were removed,
- * execution would proceed to createVersionAtomic and return 201. This test would fail →
- * the limit guard is proven.
+ * POST /api/checkpoints — plus de limite de versions en Free (arbitrage 2026-12-09) ;
+ * DELETE /api/checkpoints/:id — suppression d'une version du projet, refusée hors projet.
  */
-vi.mock('../config/supabase.js', () => {
-  const projectRow = { id: 'p1', plan: 'free' };
-  const assetRow   = { id: 'a1', project_id: 'p1', name: 'A' };
+const { deleteVersion, versionRow } = vi.hoisted(() => ({
+  deleteVersion: vi.fn(async () => ({ children: [{ versionId: 'v3', renderFrames: [{ key: 'A', id: '1:1' }], needsAi: null }] })),
+  versionRow: { current: null as Record<string, unknown> | null },
+}));
 
+vi.mock('../config/supabase.js', () => {
   const from = (table: string) => {
-    if (table === 'projects') {
-      return {
-        select: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({ data: projectRow, error: null }),
-          }),
-        }),
-      };
-    }
-    if (table === 'assets') {
-      return {
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              single: async () => ({ data: assetRow, error: null }),
-            }),
-          }),
-        }),
-      };
-    }
-    // 'versions' — count = 10 (limit already reached)
+    if (table === 'projects') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'p1', plan: 'free' }, error: null }) }) }) };
+    if (table === 'assets') return { select: () => ({ eq: () => ({ eq: () => ({ single: async () => ({ data: { id: 'a1', project_id: 'p1', name: 'A' }, error: null }) }) }) }) };
+    // 'versions' : 10 versions déjà là (l'ancienne limite Free) ; ligne de la version à supprimer.
     return {
       select: () => ({
-        eq: async () => ({ count: 10, error: null }),
+        eq: () => ({
+          eq: () => ({ single: async () => ({ data: versionRow.current, error: versionRow.current ? null : { message: 'absent' } }) }),
+          then: (res: (r: unknown) => void) => res({ count: 10, error: null }),
+        }),
       }),
     };
   };
-
-  return {
-    getSupabaseClient: () => ({ from }),
-    getSupabaseStorage: () => ({ from: () => ({}) }),
-  };
+  return { getSupabaseClient: () => ({ from }), getSupabaseStorage: () => ({ from: () => ({}) }) };
 });
+
+vi.mock('../services/versioning.service.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../services/versioning.service.js')>(),
+  createVersionAtomic: async () => ({ ok: true, version: { id: 'v11', version_number: 11, ai_summary: null }, prev: null, analysisJson: null }),
+}));
+
+vi.mock('../services/version-delete.service.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../services/version-delete.service.js')>(),
+  deleteVersion,
+}));
 
 import { createApp } from '../app.js';
 
-// Minimal valid FigmaSnapshot that satisfies createCheckpointSchema's figmaSnapshotSchema.
 const snapshot = {
-  figmaNodeId: 'n',
-  figmaNodeName: 'N',
-  capturedAt: 't',
-  root: {
-    id: 'r', name: 'N', type: 'FRAME',
-    x: 0, y: 0, width: 1, height: 1,
-    opacity: 1,
-    fills: [],
-    strokes: [],
-  },
+  figmaNodeId: 'n', figmaNodeName: 'N', capturedAt: 't',
+  root: { id: 'r', name: 'N', type: 'FRAME', x: 0, y: 0, width: 1, height: 1, opacity: 1, fills: [], strokes: [] },
 };
+const headers = { 'X-API-Key': 'k', 'Content-Type': 'application/json' };
 
-describe('POST /api/checkpoints — free-plan limit', () => {
-  it('returns 403 when the asset already has 10 checkpoints on the free plan', async () => {
-    const app = createApp();
-    const res = await app.request('/api/checkpoints', {
-      method: 'POST',
-      headers: { 'X-API-Key': 'k', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        asset_id: '00000000-0000-0000-0000-000000000000',
-        branch_name: 'main',
-        snapshot_json: snapshot,
-        author: { figma_id: 'f', name: 'A' },
-      }),
+describe('POST /api/checkpoints — plan Free', () => {
+  it('accepte une 11e version : plus de limite', async () => {
+    const res = await createApp().request('/api/checkpoints', {
+      method: 'POST', headers,
+      body: JSON.stringify({ asset_id: '00000000-0000-0000-0000-000000000000', branch_name: 'main', snapshot_json: snapshot, author: { figma_id: 'f', name: 'A' } }),
     });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
+  });
+});
+
+describe('DELETE /api/checkpoints/:id', () => {
+  it('version hors du projet : 404, rien n’est supprimé', async () => {
+    versionRow.current = null; deleteVersion.mockClear();
+    const res = await createApp().request('/api/checkpoints/v2', { method: 'DELETE', headers });
+    expect(res.status).toBe(404);
+    expect(deleteVersion).not.toHaveBeenCalled();
+  });
+
+  it('supprime et renvoie les frames à rendre des versions suivantes', async () => {
+    versionRow.current = { id: 'v2', asset_id: 'a1', branch_name: 'main', parent_id: 'v1', version_number: 2, storage_path: 'a1/main/v2.json', assets: { project_id: 'p1', name: 'A' } };
+    const res = await createApp().request('/api/checkpoints/v2', { method: 'DELETE', headers });
+    expect(res.status).toBe(200);
+    expect(deleteVersion).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ id: 'v2', parent_id: 'v1' }));
+    expect(await res.json()).toEqual({ rerender: [{ version_id: 'v3', frames: [{ key: 'A', id: '1:1' }] }] });
   });
 });

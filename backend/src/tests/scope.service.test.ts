@@ -111,17 +111,26 @@ describe('classifyScopeChanges — frame suivie coupée-collée', () => {
 describe('textes de périmètre — sans IA, jamais « Aucune modification » trompeur', () => {
   const fr = (...names: string[]) => names.map((name, i) => ({ id: String(i), name }));
   it('première capture : les frames suivies, nommées', () => {
-    expect(firstCheckpointNote(fr('Accueil', 'Panier', 'Profil'))).toBe('Premier checkpoint · 3 frames suivies : Accueil, Panier, Profil');
-    expect(firstCheckpointNote(fr('Accueil'))).toBe('Premier checkpoint · 1 frame suivie : Accueil');
+    expect(firstCheckpointNote(fr('Accueil', 'Panier', 'Profil'))).toBe('Première version · 3 frames suivies : Accueil, Panier, Profil');
+    expect(firstCheckpointNote(fr('Accueil'))).toBe('Première version · 1 frame suivie : Accueil');
   });
   it('au-delà de 3 noms : « + N autres »', () => {
-    expect(firstCheckpointNote(fr('A', 'B', 'C', 'D', 'E'))).toBe('Premier checkpoint · 5 frames suivies : A, B, C + 2 autres');
+    expect(firstCheckpointNote(fr('A', 'B', 'C', 'D', 'E'))).toBe('Première version · 5 frames suivies : A, B, C + 2 autres');
   });
   it('frames entrées dans le suivi : texte seul, ou ajouté au résumé IA', () => {
-    expect(scopeNote(fr('Panier'))).toBe('Nouvelle frame suivie : Panier');
-    expect(scopeNote(fr('A', 'B'))).toBe('Nouvelles frames suivies : A, B');
-    expect(scopeNote(undefined)).toBeNull();
-    expect(withScopeNote('Couleur du bouton changée.', fr('Panier'))).toBe('Couleur du bouton changée. · + Panier suivie');
-    expect(withScopeNote('Couleur du bouton changée.', [])).toBe('Couleur du bouton changée.');
+    expect(scopeNote({ scopeIn: fr('Panier') })).toBe('Nouvelle frame suivie : Panier');
+    expect(scopeNote({ scopeIn: fr('A', 'B') })).toBe('Nouvelles frames suivies : A, B');
+    expect(scopeNote({})).toBeNull();
+    expect(withScopeNote('Couleur du bouton changée.', { scopeIn: fr('Panier') })).toBe('Couleur du bouton changée. · + Panier suivie');
+    expect(withScopeNote('Couleur du bouton changée.', { scopeIn: [] })).toBe('Couleur du bouton changée.');
+  });
+  // Bug réel (test du 20/11) : Test01 et Test02 coupées, le résumé ne disait que « Nouvelle frame suivie : Test03 ».
+  it('frames sorties du suivi (décochées, coupées, supprimées) : dites aussi', () => {
+    expect(scopeNote({ scopeOut: fr('Test01') })).toBe('Frame plus suivie : Test01');
+    expect(scopeNote({ scopeIn: fr('Test03'), scopeOut: fr('Test01', 'Test02') }))
+      .toBe('Nouvelle frame suivie : Test03 · Frames plus suivies : Test01, Test02');
+    expect(withScopeNote('Couleur du bouton changée.', { scopeIn: fr('Panier'), scopeOut: fr('Accueil') }))
+      .toBe('Couleur du bouton changée. · + Panier suivie · − Accueil plus suivie');
+    expect(withScopeNote('Texte modifié.', { scopeOut: fr('A', 'B') })).toBe('Texte modifié. · − A, B plus suivies');
   });
 });

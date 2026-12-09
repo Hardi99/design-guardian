@@ -52,6 +52,18 @@ export function stalePending(frames: HistoryFrameInfo[], now: number, maxAgeMs: 
   return frames.filter(f => f.pending && (f.pendingAt === undefined || now - f.pendingAt > maxAgeMs)).map(f => f.id);
 }
 
+/** Version supprimée : elle sort des copies qui la couvraient ; une copie qui ne couvre plus
+ *  aucune version est supprimée (Gold compris : l'utilisateur a choisi de l'effacer). */
+export function dropVersion(frames: HistoryFrameInfo[], versionId: string): { remove: string[]; update: Array<{ id: string; versionIds: string[]; gold: string[] }> } {
+  const hit = frames.filter(f => f.versionIds.includes(versionId));
+  return {
+    remove: hit.filter(f => f.versionIds.length === 1).map(f => f.id),
+    update: hit.filter(f => f.versionIds.length > 1).map(f => ({
+      id: f.id, versionIds: f.versionIds.filter(v => v !== versionId), gold: f.gold.filter(v => v !== versionId),
+    })),
+  };
+}
+
 type FrameSnap = { id: string; dg_id?: string };
 export type RestoreStep<T, S extends FrameSnap> =
   | { kind: 'copy'; copyId: string; live: T | undefined; snap: S } // à l'identique (la frame revient si supprimée)

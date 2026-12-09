@@ -5,14 +5,16 @@ import { aiSummariesGeneratedTotal } from './metrics.service.js';
 import { sendCheckpointNotification } from './notification.service.js';
 import { broadcastSummary } from './realtime.service.js';
 import type { DeltaJSON } from '../types/figma.js';
-import { withScopeNote } from './scope.service.js';
+import { scopeNote, withScopeNote } from './scope.service.js';
 
 let openai: OpenAIService | null = null;
 const getOpenAI = () => (openai ??= new OpenAIService(getEnv().OPENAI_API_KEY));
 
-/** Résumé IA d'un diff, sans l'écrire en base (comparaison de deux versions). null si l'IA échoue. */
+/** Résumé d'un diff, sans l'écrire en base (comparaison de deux versions) : textes de périmètre
+ *  compris, sans IA si le design n'a pas bougé. null si l'IA échoue. */
 export async function summarizeDelta(delta: DeltaJSON, authorName: string): Promise<string | null> {
-  try { return await getOpenAI().generatePatchNote(delta, authorName); } catch { return null; }
+  if (delta.totalChanges === 0) return scopeNote(delta) ?? 'Aucune modification détectée.';
+  try { return withScopeNote(await getOpenAI().generatePatchNote(delta, authorName), delta); } catch { return null; }
 }
 
 export interface GenerateSummaryParams {
@@ -32,7 +34,7 @@ export interface GenerateSummaryParams {
 export async function generateAndStoreSummary(p: GenerateSummaryParams): Promise<boolean> {
   let summary: string;
   try {
-    summary = withScopeNote(await getOpenAI().generatePatchNote(p.delta, p.authorName), p.delta.scopeIn);
+    summary = withScopeNote(await getOpenAI().generatePatchNote(p.delta, p.authorName), p.delta);
   } catch {
     aiSummariesGeneratedTotal.inc({ status: 'error' });
     return false;
