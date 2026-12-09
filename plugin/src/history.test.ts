@@ -21,7 +21,7 @@ describe('historyEntries', () => {
   const v4 = v(4, [['Accueil', 'unchanged'], ['Profil', 'unchanged']]);
 
   it('itérations, repère de suivi, capture vide masquée ; récent en haut', () => {
-    expect(historyEntries([v1, v2, v3, v4], null).map(shape)).toEqual(['Profil suivie (#3)', '#2', '#1']);
+    expect(historyEntries([v1, v2, v3, v4], null).map(shape)).toEqual(['Ajoutée au suivi : Profil (#3)', '#2', '#1']);
   });
 
   it('version sans analyse (ancienne) : toujours une itération', () => {
@@ -31,17 +31,25 @@ describe('historyEntries', () => {
 
   it('changement + frame sortie : itération puis repère', () => {
     const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }] });
-    expect(historyEntries([v1, v5], null).map(shape)).toEqual(['#5', 'Brouillon plus suivie (#5)', '#1']);
+    expect(historyEntries([v1, v5], null).map(shape)).toEqual(['#5', 'Retirée du suivi : Brouillon (#5)', '#1']);
   });
 
   it('plusieurs frames entrées : un seul repère au pluriel', () => {
     const v2b = v(2, [['Accueil', 'unchanged'], ['A', 'initial'], ['B', 'initial']]);
-    expect(historyEntries([v1, v2b], null).map(shape)).toEqual(['A, B suivies (#2)', '#1']);
+    expect(historyEntries([v1, v2b], null).map(shape)).toEqual(['Ajoutées au suivi : A, B (#2)', '#1']);
   });
 
   it('filtre : la frame sortie du suivi garde son repère (par id)', () => {
     const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }] });
-    expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'id-Brouillon' }).map(shape)).toEqual(['Brouillon plus suivie (#5)']);
+    expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'id-Brouillon' }).map(shape)).toEqual(['Retirée du suivi : Brouillon (#5)']);
+  });
+
+  it('entrée, sortie et suppression dans la même capture : UNE seule ligne de repère', () => {
+    const v6 = v(6, [['Accueil', 'unchanged'], ['Profil', 'initial']], {
+      scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }, { id: 'id-Vieux', name: 'Vieux', deleted: true }],
+    });
+    expect(historyEntries([v1, v6], null).map(shape))
+      .toEqual(['Ajoutée au suivi : Profil · Retirée du suivi : Brouillon · Supprimée de la page : Vieux (#6)', '#1']);
   });
 
   it('filtre : seules les itérations de la frame, numéros de page inchangés', () => {
@@ -55,7 +63,7 @@ describe('historyEntries', () => {
   });
 
   it('filtre : la frame entrée dans le suivi a son repère', () => {
-    expect(historyEntries([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' }).map(shape)).toEqual(['Profil suivie (#3)']);
+    expect(historyEntries([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' }).map(shape)).toEqual(['Ajoutée au suivi : Profil (#3)']);
   });
 
   it('itération sans filtre : frames touchées seulement (pas les inchangées)', () => {

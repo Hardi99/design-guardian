@@ -15,7 +15,7 @@ export interface Version {
   frames?: FrameSummary[] | null; // page-centric : résumé par frame (/tree)
   total_changes?: number | null;                        // null/absent = version ancienne sans analyse
   scope_in?: Array<{ id: string; name: string }> | null;  // frames entrées dans le suivi
-  scope_out?: Array<{ id: string; name: string }> | null; // frames sorties du suivi
+  scope_out?: Array<{ id: string; name: string; deleted?: boolean }> | null; // sorties du suivi (deleted : plus sur la page)
 }
 
 export type Screen = 'loading' | 'home' | 'frameHistory' | 'checkpoint' | 'diff'

@@ -866,6 +866,8 @@ async function handleSnapshot(): Promise<void> {
       opacity: 1, fills: [], strokes: [],
       children: tracked.map(withFloating),
     },
+    // Frames encore sur la page (suivies ou non) : une frame sortie du suivi et absente d'ici a été supprimée.
+    pageKeys: page.children.flatMap(c => { const dg = c.getPluginData(IDENTITY_KEY); return dg ? [c.id, dg] : [c.id]; }),
   };
 
   // Clone d'historique PROVISOIRE (première frame suivie) : restauration par frame et clones
