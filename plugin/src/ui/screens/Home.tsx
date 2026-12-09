@@ -7,6 +7,7 @@ import { historyEntries, iterationsOf, activeFilter, latestIteration, type Frame
 import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
 import { pageOptions } from '../historyPick.js';
+import { isCaptureShortcut, captureHint } from '../shortcuts.js';
 import { clearDiffCache } from '../diff/DiffScreen.js';
 import { Header, PlanBadge } from '../components/Header.js';
 import { HomeMenu } from '../components/HomeMenu.js';
@@ -97,6 +98,15 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
       .catch(e => setErr((e as Error).message))
       .finally(() => setLoading(false));
   }, [apiKey, asset.id, reload]);
+
+  // Ctrl+Entrée / ⌘+Entrée : Capturer (sauf sans frame suivie, ou boîte de dialogue ouverte).
+  const canCapture = tracked?.length !== 0 && !toDelete;
+  useEffect(() => {
+    if (!canCapture) return;
+    const onKey = (e: KeyboardEvent) => { if (isCaptureShortcut(e)) { e.preventDefault(); send({ type: 'REQUEST_SNAPSHOT' }); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canCapture]);
 
   // Cache stale-while-revalidate (timeline instantanée) + nom de la page courante pour l'en-tête.
   useEffect(() => {
@@ -206,7 +216,8 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         {tracked?.length === 0 && (
           <p class="text-[12px] text-dg-text-2 text-center">Coche au moins une frame à suivre pour capturer.</p>
         )}
-        <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}>
+        <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}
+          title={`Capturer (${captureHint(navigator.platform)})`} aria-keyshortcuts="Control+Enter Meta+Enter">
           <IconCamera /> <span class="truncate">{captureLabel(tracked ?? [])}</span>
         </button>
       </div>
