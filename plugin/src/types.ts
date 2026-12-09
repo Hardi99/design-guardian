@@ -132,6 +132,7 @@ export type UIToMain =
   | { type: 'CREATE_BRANCH'; branchName: string }
   | { type: 'SWITCH_BRANCH'; branchName: string }
   | { type: 'STORE_HISTORY_CLONE'; nodeId: string; versionId: string; versionNumber: number }
+  | { type: 'DISCARD_HISTORY_COPIES' }
   | { type: 'PROTECT_HISTORY'; versionId: string; gold: boolean } // Gold : copies jamais supprimées
   | { type: 'RESTORE_TO_FIGMA'; versionId?: string; snapshot: FigmaSnapshot; render_svg_b64?: string; delta?: RestorationDelta }
   | { type: 'LINK_PERSIST_TOKEN'; token: string }

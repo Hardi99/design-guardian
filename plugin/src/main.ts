@@ -7,7 +7,7 @@ import type { Asset, Version } from './store.js';
 import { frameBackground, chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
 import { computeCornerRadii, type CornerInput } from './cornerRadii.js';
 import { changedProps, pickMatch, planResize } from './restoreDiff.js';
-import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
+import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, captureCopies, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
 import { decideFileId, isValidFileId, generateFileId, FILE_ID_KEY } from './fileId.js';
 import { classifyPresence, shouldOfferSplit, parseDismissed, SPLIT_DISMISSED_KEY } from './fileSplit.js';
 import { autoLayoutOf, strokeOf, spreadOf, variantOf, collectComponents, type ComponentInfo, type TreeLike, type AutoLayoutLike, type PaintLike, type EffectLike } from './capture.js';
@@ -121,6 +121,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       storing = handleStoreHistoryClone(msg.nodeId, msg.versionId, msg.versionNumber);
       await storing;
       break;
+    case 'DISCARD_HISTORY_COPIES': await discardPendingCopies(); break;
     case 'RESTORE_TO_FIGMA':  await handleRestoreToFigma(msg.versionId, msg.snapshot, msg.render_svg_b64); break;
     case 'PERSIST_STATE':
       await figma.clientStorage.setAsync('dg_cache_' + msg.fileKey, { apiKey: msg.apiKey, plan: msg.plan, assets: msg.assets });
@@ -628,6 +629,7 @@ function readHistoryFrames(page: PageNode): HistoryFrameInfo[] {
       gold: list('dg_history_gold'),
       pending: c.getPluginData('dg_history_pending') !== '',
       pendingAt: Number(c.getPluginData('dg_history_pending_at')) || undefined,
+      pendingId: c.getPluginData('dg_history_pending') || undefined,
     };
   });
 }
@@ -706,6 +708,20 @@ async function prepareCopies(pageId: string, frames: Array<{ node: SceneNode; sn
     pendingCover = { pageId, captureId, copyIds: cover };
   } catch (e) {
     console.log('[DG] copies d\'historique (capture) échec', e);
+  }
+}
+
+// Rien n'a changé (aucune itération créée) : les copies faites pour cette capture ne couvrent rien.
+async function discardPendingCopies(): Promise<void> {
+  const mine = pendingCover;
+  pendingCover = null;
+  if (!mine) return;
+  try {
+    const hist = await historyPage(false);
+    if (!hist) return;
+    for (const id of captureCopies(readHistoryFrames(hist), mine.captureId)) hist.children.find(c => c.id === id)?.remove();
+  } catch (e) {
+    console.log('[DG] copies d\'historique (abandon) échec', e);
   }
 }
 

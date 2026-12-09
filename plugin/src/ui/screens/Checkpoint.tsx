@@ -49,7 +49,7 @@ export function CheckpointScreen() {
         }
       );
       const out = captureOutcome(res);
-      if (out.kind === 'unchanged') { setUnchanged(out.since); return; }
+      if (out.kind === 'unchanged') { send({ type: 'DISCARD_HISTORY_COPIES' }); setUnchanged(out.since); return; }
       const data = { ...res, version: out.version };
       // Finalise le clone d'historique (capturé en pending au snapshot) → restore lossless.
       send({ type: 'STORE_HISTORY_CLONE', nodeId: snapshot.figmaNodeId, versionId: data.version.id, versionNumber: data.version.version_number });
