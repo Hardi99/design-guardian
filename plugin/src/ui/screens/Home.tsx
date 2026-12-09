@@ -24,9 +24,9 @@ function PageSelect({ pages }: { pages: Array<{ id: string; name: string }> }) {
   const assets = useAppStore(s => s.assets);
   if (pages.length < 2) return <>{pages[0]?.name ?? session.pageName}</>;
   return (
-    <label class="relative flex items-center gap-1 max-w-full hover:text-dg-accent-text transition-colors">
+    <label class="relative inline-flex items-center max-w-full hover:text-dg-accent-text focus-within:text-dg-accent-text transition-colors">
       <span class="sr-only">Page</span>
-      <select class="appearance-none bg-transparent truncate pr-4 cursor-pointer font-semibold"
+      <select class="appearance-none bg-transparent truncate w-full pr-4 cursor-pointer font-semibold focus-visible:outline-none"
         value={session.pageId} onChange={e => send({ type: 'GO_TO_PAGE', pageId: (e.target as HTMLSelectElement).value })}>
         {pageOptions(pages, assets).map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
