@@ -19,6 +19,23 @@ body {
   input[type="checkbox"]:not(:disabled) { cursor: pointer; }
 }
 
+/* Case à cocher aux couleurs du plugin : cochée = dégradé de la marque, comme l'action principale. */
+input[type="checkbox"] {
+  appearance: none; margin: 0; flex-shrink: 0;
+  width: 14px; height: 14px; border-radius: 4px;
+  border: 1.5px solid var(--color-dg-text-3); background: var(--color-dg-bg);
+  display: grid; place-content: center;
+  transition: background-color .15s, border-color .15s;
+}
+input[type="checkbox"]:hover:not(:disabled) { border-color: var(--color-dg-accent); }
+input[type="checkbox"]:checked { background: linear-gradient(135deg, #db2777 0%, #9333ea 100%); border-color: transparent; }
+input[type="checkbox"]:checked::after {
+  content: ''; width: 7px; height: 4px; margin-top: -2px;
+  border: solid var(--color-dg-on-accent); border-width: 0 0 1.5px 1.5px; transform: rotate(-45deg);
+}
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--color-dg-accent); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: .4; }
+
 /* Dégradé de la marque (magenta → violet), réservé à l'action principale. */
 @utility bg-dg-gradient { background-image: linear-gradient(135deg, #db2777 0%, #9333ea 100%); }
 

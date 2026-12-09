@@ -107,7 +107,7 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
           <div key={f.id} ref={el => { if (el) rows.current.set(f.key, el); else rows.current.delete(f.key); }}
             aria-current={isSel ? 'true' : undefined}
             class={`flex items-center gap-2 h-8 pl-2.5 pr-3 border-l-2 text-[12px] ${isSel ? 'border-dg-accent bg-dg-accent-soft font-semibold' : 'border-transparent hover:bg-dg-hover'}`}>
-            <input type="checkbox" id={`track-${f.id}`} class="accent-dg-accent cursor-pointer" checked={f.tracked}
+            <input type="checkbox" id={`track-${f.id}`} checked={f.tracked}
               aria-label={`Suivre ${f.name}`}
               onChange={() => send({ type: 'SET_TRACKED', nodeIds: [f.id], tracked: !f.tracked })} />
             <FrameIcon />
