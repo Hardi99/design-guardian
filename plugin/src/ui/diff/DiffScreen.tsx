@@ -15,6 +15,7 @@ import { HighlightCanvas } from './DiffCanvas.js';
 import { NodeDetail } from './NodeDetail.js';
 import { DiffChips } from './DiffChips.js';
 import { IconBack, IconPrev, IconNext, IconRestore, IconCamera, IconSparkle, IconCheck, IconLocate } from '../components/icons.js';
+import { onTabKey } from '../tabNav.js';
 
 // Cache client des payloads diff (lourds, avec vignettes), par versionId. Niveau module
 // pour survivre au remount de DiffScreen (key={version.id} lors de la nav ◀▶).
@@ -273,11 +274,13 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
       {err     && <p role="alert" class="text-dg-danger text-[12px] p-4">{err}</p>}
 
       {tabs.length > 1 && (
-        <div role="tablist" aria-label="Frames de l'itération" class="flex gap-1 px-3 py-2 border-b border-dg-border overflow-x-auto flex-shrink-0">
-          {tabs.map(f => {
+        <div role="tablist" aria-label="Frames de l'itération" class="flex gap-1 pl-3 py-2 border-b border-dg-border overflow-x-auto scroll-fade flex-shrink-0">
+          {tabs.map((f, i) => {
             const on = tab?.key === f.key;
+            const pick = (t: typeof f) => setTab({ key: t.key, id: t.id, name: t.name });
             return (
-              <button key={f.key} role="tab" aria-selected={on} onClick={() => setTab({ key: f.key, id: f.id, name: f.name })}
+              <button key={f.key} role="tab" aria-selected={on} tabIndex={on || (!tab && i === 0) ? 0 : -1} onClick={() => pick(f)}
+                onKeyDown={e => onTabKey(e, i, tabs.length, j => pick(tabs[j]))}
                 class={`chip text-[11px] px-2.5 py-0.5 border whitespace-nowrap transition-colors ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
                 {f.name}{f.changes > 0 ? ` · ${f.changes}` : ''}
               </button>
