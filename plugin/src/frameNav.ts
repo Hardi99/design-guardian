@@ -99,3 +99,8 @@ export const RENDER_GRACE_MS = 2 * 60_000;
 export function renderWaiting(heavyDone: boolean, createdAt: string, now: number): boolean {
   return !heavyDone || now - Date.parse(createdAt) < RENDER_GRACE_MS;
 }
+
+/** Interrupteur « Validée » : validée ↔ non validée (l'ancien statut « Review » compte comme non validé). */
+export function nextValidation(status: Version['status']): Version['status'] {
+  return status === 'approved' ? 'draft' : 'approved';
+}

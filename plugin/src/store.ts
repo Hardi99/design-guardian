@@ -38,7 +38,9 @@ interface AppData {
   initErr:      string | null
   diffVersion:  Version | null
   siblings:     Version[]   // versions de la branche courante (ordre ancien→récent) pour la nav ◀▶ du diff
-  frame:        { key: string; name: string } | null // page-centric : frame dont on regarde l'historique
+  frame:        { key: string; id: string; name: string } | null // frame dont on regarde l'historique / l'onglet du diff
+  filter:       { key: string; id: string; name: string } | null // filtre de l'onglet « Toutes les versions »
+  timeline:     Version[]   // versions de la page (ancien→récent) : historique d'une frame, avec ses repères
   splitOffer:   { here: string[]; elsewhere: string[] } | null // projet partagé avec d'autres fichiers (cf. fileSplit.ts)
 }
 
@@ -57,6 +59,8 @@ export interface AppState extends AppData {
   setSiblings:    (v: Version[])                          => void
   setSplitOffer:  (o: AppData['splitOffer'])              => void
   setFrame:       (f: AppData['frame'])                   => void
+  setFilter:      (f: AppData['filter'])                  => void
+  setTimeline:    (v: Version[])                          => void
 }
 
 // ─── Initial state ────────────────────────────────────────────────────────────
@@ -77,6 +81,8 @@ export const INITIAL_STATE: AppData = {
   diffVersion:  null,
   siblings:     [],
   frame:        null,
+  filter:       null,
+  timeline:     [],
   splitOffer:   null,
 }
 
@@ -93,7 +99,7 @@ export const appStore = createStore<AppState>()((set) => ({
   // Changer d'asset réinitialise la branche : les branches sont PAR-asset, pas
   // globales. Sans ça, un nouvel asset hérite de la branche de l'ancien (bug fantôme).
   // …et la frame : elle appartient à l'asset précédent.
-  setAsset:       (asset)                  => set({ asset, branch: 'main', frame: null }),
+  setAsset:       (asset)                  => set({ asset, branch: 'main', frame: null, filter: null }),
   setBranch:      (branch)                 => set({ branch }),
   setSnapshot:    (snapshot, renderSvgB64, renderKind) => set({ snapshot, renderSvgB64, renderKind }),
   setInitErr:     (initErr)                => set({ initErr }),
@@ -101,6 +107,8 @@ export const appStore = createStore<AppState>()((set) => ({
   setSiblings:    (siblings)               => set({ siblings }),
   setSplitOffer:  (splitOffer)             => set({ splitOffer }),
   setFrame:       (frame)                  => set({ frame }),
+  setFilter:      (filter)                 => set({ filter }),
+  setTimeline:    (timeline)               => set({ timeline }),
 }))
 
 // Remet les données à zéro entre chaque test (beforeEach(() => resetStore()))

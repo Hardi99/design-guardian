@@ -195,13 +195,27 @@ describe('isolation', () => {
 describe('frame courante', () => {
   it('null au départ ; setFrame la mémorise', () => {
     expect(getState().frame).toBeNull()
-    getState().setFrame({ key: 'A', name: 'Accueil' })
+    getState().setFrame({ key: 'A', id: 'i', name: 'Accueil' })
     expect(getState().frame).toEqual({ key: 'A', name: 'Accueil' })
   })
 
   it('changer d\'asset oublie la frame (elle appartient à l\'asset précédent)', () => {
-    getState().setFrame({ key: 'A', name: 'Accueil' })
+    getState().setFrame({ key: 'A', id: 'i', name: 'Accueil' })
     getState().setAsset({ id: 'a2', name: 'Autre', asset_type: 'ui' })
     expect(getState().frame).toBeNull()
+  })
+})
+
+describe('filtre par frame (onglet Toutes les versions)', () => {
+  it('setFilter pose le filtre ; changer d’historique le retire', () => {
+    getState().setFilter({ key: 'k', id: '1', name: 'Panier' })
+    expect(getState().filter).toEqual({ key: 'k', id: '1', name: 'Panier' })
+    getState().setAsset({ id: 'a2', name: 'Page 2', asset_type: 'ui' })
+    expect(getState().filter).toBeNull()
+  })
+
+  it('setTimeline garde les versions de la page pour l’historique d’une frame', () => {
+    getState().setTimeline([])
+    expect(getState().timeline).toEqual([])
   })
 })

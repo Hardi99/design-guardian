@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -138,4 +138,12 @@ describe('renderWaiting — attendre l’image ou dire qu’elle manque', () => 
   it('chargement en cours → attendre', () => expect(renderWaiting(false, '2026-01-01T00:00:00Z', now)).toBe(true));
   it('version capturée il y a moins de 2 min → son image est en route', () => expect(renderWaiting(true, '2026-12-09T14:59:10Z', now)).toBe(true));
   it('vieille version sans image → elle manque', () => expect(renderWaiting(true, '2026-12-09T14:50:00Z', now)).toBe(false));
+});
+
+describe('nextValidation', () => {
+  it('Validée ↔ non validée ; une ancienne « Review » devient validée', () => {
+    expect(nextValidation('draft')).toBe('approved');
+    expect(nextValidation('review')).toBe('approved');
+    expect(nextValidation('approved')).toBe('draft');
+  });
 });

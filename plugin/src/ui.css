@@ -73,3 +73,9 @@ select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Liste déroulante native (sélecteur de page) : Figma l'ouvre en blanc même en thème sombre.
+   Elle prend les couleurs du plugin et le schéma de couleurs du thème Figma. */
+.figma-dark { color-scheme: dark; }
+.figma-light { color-scheme: light; }
+select, option { background-color: var(--color-dg-bg); color: var(--color-dg-text); }

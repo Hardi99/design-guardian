@@ -279,7 +279,7 @@ export function DiffScreen() {
           <p class="text-[12px] text-dg-text-2">Frames modifiées dans cette version :</p>
           {pageFrames.map(f => (
             <button key={f.key} class="text-left px-3.5 py-3 bg-dg-raised hover:bg-dg-hover border border-dg-border rounded-dg text-[13px] flex items-center gap-2 transition-colors"
-              onClick={() => { setFrame({ key: f.key, name: f.name }); setSiblings(frameHistory(siblings, f.key)); }}>
+              onClick={() => { setFrame({ key: f.key, id: f.id, name: f.name }); setSiblings(frameHistory(siblings, f.key)); }}>
               <span class="flex-1 truncate">{f.name}</span>
               <span class="text-[11px] text-dg-text-2">{f.status === 'initial' ? 'nouvelle' : `${f.changes} changement(s)`}</span>
               <span class="text-dg-text-3"><IconNext /></span>
