@@ -19,7 +19,7 @@ export function FrameHistoryScreen() {
       <Header title={frame.name} subtitle="Historique de la frame" onBack={() => { setFrame(null); setScreen('home'); }}
         right={<button class="icon-btn" aria-label="Voir dans Figma" title="Voir dans Figma"
           onClick={() => send({ type: 'SHOW_ON_CANVAS', key: frame.key })}><IconLocate /></button>} />
-      <div class="flex-1 overflow-y-auto">
+      <div class="flex-1 overflow-y-auto" data-scroll-area>
         {entries.length === 0
           ? <p class="text-dg-text-2 text-[12px] p-3">Aucune itération pour cette frame.</p>
           : (
