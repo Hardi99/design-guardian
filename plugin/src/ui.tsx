@@ -10,6 +10,7 @@ import type { Asset, Plan } from './store.js';
 import type { AssetIdentity } from './fileSplit.js';
 import { initSentry } from './sentry.js';
 import { API_BASE, api, send, session, maxPlan, RENDER_EVENT } from './ui/api.js';
+import { messageOf } from './ui/errors.js';
 import { Spinner } from './ui/components/common.js';
 import { LoadingScreen } from './ui/screens/Loading.js';
 import { openHistory } from './ui/history.js';
@@ -137,13 +138,13 @@ function App() {
             send({ type: 'PERSIST_STATE', fileKey: msg.fileKey, apiKey: data.api_key, plan: data.project.plan, assets: data.assets });
           } catch (e) {
             send({ type: 'SPLIT_ROLLBACK', fileKey: msg.previous });
-            alert(`[DG] Séparation impossible : ${(e as Error).message}`);
+            send({ type: 'NOTIFY', message: `Séparation impossible. ${messageOf(e)}`, error: true });
           }
           break;
         }
         case 'AUTHOR_INFO':    setAuthor(msg.author); break;
         case 'SNAPSHOT_READY': setSnapshot(msg.snapshot, msg.render_svg_b64, msg.render_kind); setScreen('checkpoint'); break;
-        case 'ERROR': alert(`[DG] ${msg.message}`); break;
+        case 'ERROR': break; // déjà notifié par Figma (fail) ; l'écran Comparer débloque Restaurer
         case 'LINK_TOKEN': {
           session.linkToken = msg.token;
           if (msg.token) {

@@ -21,3 +21,10 @@ export function initSentry(): void {
     // et périmètre réseau minimal (une seule origine ingest à autoriser).
   });
 }
+
+/** Erreur serveur inattendue (5xx, requête refusée) : le détail va à Sentry, l'utilisateur voit un message simple.
+ *  401/403/404/410/429 sont des cas normaux (accès, élément supprimé, limite) : pas de bruit. */
+export function reportApiError(e: { status: number | null; detail: string }): void {
+  if (e.status === null || [401, 403, 404, 410, 429].includes(e.status)) return;
+  Sentry.captureMessage(`API ${e.detail}`, 'error');
+}

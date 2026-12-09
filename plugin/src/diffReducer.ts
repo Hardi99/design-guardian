@@ -76,6 +76,7 @@ export type DiffAction =
   | { type: 'APPLY_START' }
   | { type: 'APPLY_COMPLETE'; applied: number; skipped?: number; restoreMsg?: string }
   | { type: 'APPLY_ERROR';    err: string }
+  | { type: 'APPLY_FAILED' }   // échec côté Figma, déjà notifié par figma.notify
   | { type: 'HEAVY_LOADED';   data: DiffData }
   | { type: 'HEAVY_DONE' }
   | { type: 'CLEAR_MSG' }
@@ -97,6 +98,7 @@ export function diffReducer(state: DiffState, action: DiffAction): DiffState {
       restoreMsg: action.restoreMsg ?? `✓ ${action.applied} nœud(s) restauré(s)${action.skipped ? ` · ${action.skipped} ignoré(s)` : ''}`,
     }
     case 'APPLY_ERROR':    return { ...state, applyingToFigma: false, err: action.err }
+    case 'APPLY_FAILED':   return { ...state, applyingToFigma: false }
     // Le lourd (frames + vignettes) arrive en différé → fusion dans les données affichées.
     case 'HEAVY_LOADED':   return state.data ? { ...state, heavyDone: true, data: { ...state.data,
       render_url: action.data.render_url, render_kind: action.data.render_kind,
