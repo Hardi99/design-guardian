@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation, diffTabs, initialTab } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -49,12 +49,6 @@ describe('touchedFrames', () => {
 });
 
 // Diff d'UNE frame : « Restore » réappliquerait toute la page (restauration par frame = Phase 4).
-describe('restoreAllowedInDiff', () => {
-  it('interdit quand une frame est sélectionnée, permis sinon', () => {
-    expect(restoreAllowedInDiff({ key: 'A', name: 'Accueil' })).toBe(false);
-    expect(restoreAllowedInDiff(null)).toBe(true);
-  });
-});
 
 // Juste après une capture, les rendus de frame sont encore en cours d'envoi : une réponse sans
 // rendu ne doit pas être mise en cache pour toute la session.
@@ -145,5 +139,21 @@ describe('nextValidation', () => {
     expect(nextValidation('draft')).toBe('approved');
     expect(nextValidation('review')).toBe('approved');
     expect(nextValidation('approved')).toBe('draft');
+  });
+});
+
+describe('diffTabs / initialTab', () => {
+  const fs = (xs: Array<[string, 'initial' | 'modified' | 'unchanged']>) =>
+    xs.map(([key, status]) => ({ key, id: key, name: key, frame: { w: 1, h: 1 }, status, changes: status === 'modified' ? 1 : 0 }));
+  it('onglets : frames modifiées ; à la 1re itération, toutes', () => {
+    expect(diffTabs(fs([['A', 'modified'], ['B', 'unchanged'], ['C', 'initial']]), false).map(f => f.key)).toEqual(['A']);
+    expect(diffTabs(fs([['A', 'initial'], ['B', 'initial']]), true).map(f => f.key)).toEqual(['A', 'B']);
+  });
+  it('onglet ouvert : la frame préférée si touchée, sinon la 1re', () => {
+    const t = fs([['A', 'modified'], ['P', 'modified']]);
+    expect(initialTab(t, { key: 'P' })?.key).toBe('P');
+    expect(initialTab(t, { key: 'Z' })?.key).toBe('A');
+    expect(initialTab(t, null)?.key).toBe('A');
+    expect(initialTab([], null)).toBeNull();
   });
 });

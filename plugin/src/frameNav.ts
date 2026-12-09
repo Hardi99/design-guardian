@@ -44,13 +44,6 @@ export function touchedFrames(frames: readonly FrameSummary[] | null | undefined
   return (frames ?? []).filter(f => f.status !== 'unchanged');
 }
 
-/**
- * Diff d'UNE frame : « Restore » / « ↩ Checkpoint » réappliqueraient toute la page — la
- * restauration par frame relève de la Phase 4. Permis seulement hors sélection de frame.
- */
-export function restoreAllowedInDiff(frame: { key: string; name: string } | null): boolean {
-  return frame === null;
-}
 
 /**
  * Juste après une capture, les rendus de frame sont encore en cours d'envoi : une réponse sans
@@ -103,4 +96,14 @@ export function renderWaiting(heavyDone: boolean, createdAt: string, now: number
 /** Interrupteur « Validée » : validée ↔ non validée (l'ancien statut « Review » compte comme non validé). */
 export function nextValidation(status: Version['status']): Version['status'] {
   return status === 'approved' ? 'draft' : 'approved';
+}
+
+/** Onglets de l'écran Comparer : frames modifiées (toutes à la 1re itération). */
+export function diffTabs(frames: readonly FrameSummary[] | null | undefined, first: boolean): FrameSummary[] {
+  return (frames ?? []).filter(f => (first ? true : f.status === 'modified'));
+}
+
+/** Onglet ouvert : la frame préférée (frame ou filtre d'où l'on vient) si l'itération la touche, sinon la 1re. */
+export function initialTab(tabs: readonly FrameSummary[], prefer: { key: string } | null): FrameSummary | null {
+  return tabs.find(t => t.key === prefer?.key) ?? tabs[0] ?? null;
 }

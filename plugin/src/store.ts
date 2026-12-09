@@ -40,6 +40,7 @@ interface AppData {
   siblings:     Version[]   // versions de la branche courante (ordre ancien→récent) pour la nav ◀▶ du diff
   frame:        { key: string; id: string; name: string } | null // frame dont on regarde l'historique / l'onglet du diff
   filter:       { key: string; id: string; name: string } | null // filtre de l'onglet « Toutes les versions »
+  tab:          { key: string; id: string; name: string } | null // onglet (frame) ouvert dans l'écran Comparer
   timeline:     Version[]   // versions de la page (ancien→récent) : historique d'une frame, avec ses repères
   splitOffer:   { here: string[]; elsewhere: string[] } | null // projet partagé avec d'autres fichiers (cf. fileSplit.ts)
 }
@@ -60,6 +61,7 @@ export interface AppState extends AppData {
   setSplitOffer:  (o: AppData['splitOffer'])              => void
   setFrame:       (f: AppData['frame'])                   => void
   setFilter:      (f: AppData['filter'])                  => void
+  setTab:         (t: AppData['tab'])                     => void
   setTimeline:    (v: Version[])                          => void
 }
 
@@ -82,6 +84,7 @@ export const INITIAL_STATE: AppData = {
   siblings:     [],
   frame:        null,
   filter:       null,
+  tab:          null,
   timeline:     [],
   splitOffer:   null,
 }
@@ -99,7 +102,7 @@ export const appStore = createStore<AppState>()((set) => ({
   // Changer d'asset réinitialise la branche : les branches sont PAR-asset, pas
   // globales. Sans ça, un nouvel asset hérite de la branche de l'ancien (bug fantôme).
   // …et la frame : elle appartient à l'asset précédent.
-  setAsset:       (asset)                  => set({ asset, branch: 'main', frame: null, filter: null }),
+  setAsset:       (asset)                  => set({ asset, branch: 'main', frame: null, filter: null, tab: null }),
   setBranch:      (branch)                 => set({ branch }),
   setSnapshot:    (snapshot, renderSvgB64, renderKind) => set({ snapshot, renderSvgB64, renderKind }),
   setInitErr:     (initErr)                => set({ initErr }),
@@ -108,6 +111,7 @@ export const appStore = createStore<AppState>()((set) => ({
   setSplitOffer:  (splitOffer)             => set({ splitOffer }),
   setFrame:       (frame)                  => set({ frame }),
   setFilter:      (filter)                 => set({ filter }),
+  setTab:         (tab)                    => set({ tab }),
   setTimeline:    (timeline)               => set({ timeline }),
 }))
 

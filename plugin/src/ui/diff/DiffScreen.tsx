@@ -1,10 +1,10 @@
 import { restoreSummary } from '../../restoreClone.js';
-import { useState, useEffect, useCallback, useReducer, useRef } from 'preact/hooks';
+import { useState, useEffect, useCallback, useReducer, useRef, useLayoutEffect } from 'preact/hooks';
 import type { FigmaSnapshot, RestorationDelta } from '../../types.js';
 import { useAppStore } from '../../useAppStore.js';
 import { appStore } from '../../store.js';
 import type { Version } from '../../store.js';
-import { frameHistory, touchedFrames, restoreAllowedInDiff, cacheableDiff, renderWaiting } from '../../frameNav.js';
+import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab } from '../../frameNav.js';
 import type { FrameSummary } from '../../frameNav.js';
 import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
@@ -14,7 +14,7 @@ import { Spinner } from '../components/common.js';
 import { HighlightCanvas } from './DiffCanvas.js';
 import { NodeDetail } from './NodeDetail.js';
 import { DiffChips } from './DiffChips.js';
-import { IconBack, IconPrev, IconNext, IconRestore, IconCamera, IconSparkle, IconStar, IconLocate } from '../components/icons.js';
+import { IconBack, IconPrev, IconNext, IconRestore, IconCamera, IconSparkle, IconCheck, IconLocate } from '../components/icons.js';
 
 // Cache client des payloads diff (lourds, avec vignettes), par versionId. Niveau module
 // pour survivre au remount de DiffScreen (key={version.id} lors de la nav ◀▶).
@@ -31,7 +31,7 @@ export const svgCache = new Map<string, string>();
 export function useDiffLoader(dispatch: (a: DiffAction) => void, apiKey: string, versionId: string) {
   const siblings = useAppStore(s => s.siblings);
   // Page-centric : diff d'UNE frame (rendu, changements, cadres) — la clé entre dans le cache.
-  const frameKey = useAppStore(s => s.frame?.key ?? null);
+  const frameKey = useAppStore(s => s.tab?.key ?? null);
   const fq = frameKey ? `frame=${encodeURIComponent(frameKey)}` : '';
   const ck = (id: string) => `${id}|${frameKey ?? ''}`;
   useEffect(() => {
@@ -115,14 +115,14 @@ export function useRestoreListener(dispatch: (a: DiffAction) => void) {
 
 export function useCycleStatus(dispatch: (a: DiffAction) => void, apiKey: string, versionId: string, status: Version['status']) {
   return useCallback(async () => {
-    const next: Version['status'] = status === 'draft' ? 'review' : status === 'review' ? 'approved' : 'draft';
+    const next = nextValidation(status);
     dispatch({ type: 'STATUS_START' });
     try {
       await api(apiKey, `/api/versions/versions/${versionId}/status`, {
         method: 'PUT', body: JSON.stringify({ status: next }),
       });
       dispatch({ type: 'STATUS_SUCCESS', status: next });
-      send({ type: 'PROTECT_HISTORY', versionId, gold: next === 'approved' }); // Gold : copies gardées
+      send({ type: 'PROTECT_HISTORY', versionId, gold: next === 'approved' }); // validée : copies gardées
     } catch (e) { dispatch({ type: 'STATUS_ERROR', err: (e as Error).message }); }
   }, [apiKey, versionId, status]);
 }
@@ -140,21 +140,32 @@ export function useApplyToFigma(dispatch: (a: DiffAction) => void, apiKey: strin
   }, [apiKey, versionId, renderUrl, renderKind, delta]);
 }
 
-const STATUS_UI = {
-  approved: { label: 'Gold',   cls: 'bg-dg-success/15 text-dg-success hover:bg-dg-success/25', aria: 'Statut : Gold. Cliquer pour repasser en Draft.' },
-  review:   { label: 'Review', cls: 'bg-dg-warning/15 text-dg-warning hover:bg-dg-warning/25', aria: 'Statut : Review. Cliquer pour passer en Gold.' },
-  draft:    { label: 'Draft',  cls: 'bg-dg-raised text-dg-text-2 border border-dg-border hover:bg-dg-hover hover:text-dg-text', aria: 'Statut : Draft. Cliquer pour soumettre en Review.' },
-} as const;
-
+// Ouvre l'onglet de la frame d'où l'on vient (frame, filtre) si l'itération la touche, sinon la 1re.
+// Posé AVANT le chargement : sinon le diff de page se chargerait pour rien.
 export function DiffScreen() {
+  const version = useAppStore(s => s.diffVersion)!;
+  const tab     = useAppStore(s => s.tab);
+  const setTab  = useAppStore(s => s.setTab);
+  const tabs = diffTabs(version.frames, version.parent_id === null);
+  const want = tabs.length > 0 && !tabs.some(t => t.key === tab?.key)
+    ? initialTab(tabs, appStore.getState().frame ?? appStore.getState().filter) : null;
+  const stale = tabs.length === 0 && tab !== null; // version sans résumé de frames : diff de page
+  useLayoutEffect(() => {
+    if (want) setTab({ key: want.key, id: want.id, name: want.name });
+    else if (stale) setTab(null);
+  }, [want?.key, stale]);
+  if (want || stale) return null;
+  return <DiffView tabs={tabs} />;
+}
+
+function DiffView({ tabs }: { tabs: FrameSummary[] }) {
   const apiKey    = useAppStore(s => s.apiKey)!;
   const version   = useAppStore(s => s.diffVersion)!;
   const setScreen = useAppStore(s => s.setScreen);
   const siblings       = useAppStore(s => s.siblings);
   const setDiffVersion = useAppStore(s => s.setDiffVersion);
-  const frame          = useAppStore(s => s.frame);
-  const setFrame       = useAppStore(s => s.setFrame);
-  const setSiblings    = useAppStore(s => s.setSiblings);
+  const tab            = useAppStore(s => s.tab);
+  const setTab         = useAppStore(s => s.setTab);
 
   const [state, dispatch] = useReducer(diffReducer, version.status, initialDiffState);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -183,14 +194,12 @@ export function DiffScreen() {
   const applyToFigma = useApplyToFigma(dispatch, apiKey, version.id, state.data?.render_url ?? null, state.data?.render_kind ?? null, (state.data?.version.analysis_json ?? null) as RestorationDelta | null);
 
   // Retour à l'historique de la frame si on vient de là, sinon à l'accueil.
-  const goBack = useCallback(() => { send({ type: 'RESIZE', width: 400, height: 600 }); setScreen(appStore.getState().frame ? 'frameHistory' : 'home'); }, []);
+  const goBack = useCallback(() => { send({ type: 'RESIZE', width: 400, height: 600 }); setTab(null); setScreen(appStore.getState().frame ? 'frameHistory' : 'home'); }, []);
 
   const { data, loading, err, status, statusBusy, confirmingRestore, applyingToFigma, restoreMsg, heavyDone } = state;
   const hasPrev = !!data?.prev_version;
   // Image pas encore là : on attend (pulsation) tant qu'elle peut arriver, sans écran intermédiaire.
   const waiting = renderWaiting(heavyDone, version.created_at, Date.now());
-  // Page-centric : frames touchées par cette version (vide hors page ou versions sans résumé).
-  const pageFrames = touchedFrames((data?.version.analysis_json as { frames?: FrameSummary[] } | null)?.frames);
   const nodeDiffs = data?.node_diffs ?? [];
   const highlights = buildHighlights(nodeDiffs, beforeMode, showMinor);
   // Compteur PAR GROUPE : les nœuds internes d'une icône comptent pour 1 (pas 1 par vecteur).
@@ -207,46 +216,37 @@ export function DiffScreen() {
   const canvasKind   = beforeMode ? data?.prev_render_kind   : data?.render_kind;
   const canvasFrame  = beforeMode ? data?.prev_frame         : data?.current_frame;
   const canvasSource = beforeMode ? data?.prev_render_source : data?.render_source;
-  const st = STATUS_UI[status];
-  const canRestore = !!data && restoreAllowedInDiff(frame);
+  const ok = status === 'approved';
+  const canRestore = !!data; // Restaurer agit toujours sur la page entière, quel que soit l'onglet
 
   return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text">
       <div class="flex items-center gap-1 px-2.5 h-12 border-b border-dg-border flex-shrink-0">
         <button aria-label="Retour" class="icon-btn" onClick={goBack}><IconBack /></button>
         <div class="flex items-center gap-0.5 flex-1 min-w-0 justify-center">
-          <button aria-label="Version précédente" title="Version précédente (←)" disabled={!prevV}
+          <button aria-label="Itération précédente" title="Itération précédente (←)" disabled={!prevV}
             class="icon-btn" onClick={() => prevV && setDiffVersion(prevV)}><IconPrev /></button>
           <span class="text-[13px] font-semibold truncate px-1">
-            v{version.version_number}{frame && <span class="font-normal text-dg-text-2"> · {frame.name}</span>}
+            Itération #{version.version_number}{tabs.length === 1 && <span class="font-normal text-dg-text-2"> · {tabs[0].name}</span>}
           </span>
-          <button aria-label="Version suivante" title="Version suivante (→)" disabled={!nextV}
+          <button aria-label="Itération suivante" title="Itération suivante (→)" disabled={!nextV}
             class="icon-btn" onClick={() => nextV && setDiffVersion(nextV)}><IconNext /></button>
         </div>
-        {frame && (
-          <button class="icon-btn flex-shrink-0" aria-label="Voir sur le canvas" title="Voir sur le canvas"
-            onClick={() => send({ type: 'SHOW_ON_CANVAS', key: frame.key })}><IconLocate /></button>
+        {tab && (
+          <button class="icon-btn flex-shrink-0" aria-label="Voir dans Figma" title="Voir dans Figma"
+            onClick={() => send({ type: 'SHOW_ON_CANVAS', key: tab.key })}><IconLocate /></button>
         )}
-        {/* Statut + explication (visible au survol ET au focus clavier) */}
-        <div class="relative group flex-shrink-0">
-          <button onClick={cycleStatus} disabled={statusBusy} aria-label={st.aria} aria-describedby="status-help"
-            class={`chip py-1 transition-colors ${st.cls}`}>
-            {status === 'approved' && <IconStar />}{st.label}
-          </button>
-          <div id="status-help" role="tooltip" class="hidden group-hover:block group-focus-within:block absolute top-full right-0 mt-1.5 z-50 w-56 p-2.5 bg-dg-raised border border-dg-border rounded-dg shadow-xl text-left">
-            <p class="text-[12px] font-semibold text-dg-text mb-1">Cycle de validation</p>
-            <p class="text-[11px] leading-relaxed text-dg-text-2">
-              Draft (brouillon) → <span class="text-dg-warning">Review</span> (en relecture) → <span class="text-dg-success">Gold</span> (version approuvée, référence de l'équipe).
-            </p>
-            <p class="text-[11px] text-dg-text-2 mt-1">Cliquer pour changer de statut.</p>
-          </div>
-        </div>
-        {/* Une seule action de restauration : elle réécrit le canvas, donc elle se confirme.
-            Absente du diff d'une frame : réappliquerait toute la page (Phase 4). */}
+        {/* Validée : protège l'itération (ses copies d'historique sont gardées). */}
+        <button onClick={cycleStatus} disabled={statusBusy} aria-pressed={ok}
+          title={ok ? 'Retirer la validation' : "Marquer l'itération validée : ses copies d'historique sont gardées"}
+          class={`chip py-1 transition-colors flex-shrink-0 ${ok ? 'bg-dg-success/15 text-dg-success hover:bg-dg-success/25' : 'bg-dg-raised text-dg-text-2 border border-dg-border hover:bg-dg-hover hover:text-dg-text'}`}>
+          <IconCheck /> {ok ? 'Validée' : 'Marquer validée'}
+        </button>
+        {/* Une seule action de restauration : elle réécrit le canvas (toute la page), donc elle se confirme. */}
         {canRestore && !confirmingRestore && (
           <button onClick={() => dispatch({ type: 'ASK_RESTORE' })} disabled={applyingToFigma}
             class="btn-primary py-1 px-3 flex items-center gap-1.5 flex-shrink-0"
-            aria-label="Restaurer cette version sur le canvas Figma">
+            aria-label="Restaurer cette itération sur le canvas Figma">
             <IconRestore /> {applyingToFigma ? 'Restauration…' : 'Restaurer'}
           </button>
         )}
@@ -255,7 +255,7 @@ export function DiffScreen() {
       {canRestore && confirmingRestore && (
         <div role="alertdialog" aria-labelledby="restore-q" class="px-3 py-2.5 border-b border-dg-border bg-dg-accent-soft flex items-center gap-2 flex-shrink-0">
           <p id="restore-q" class="flex-1 text-[12px] leading-snug">
-            Remplacer le canvas par la <strong>v{version.version_number}</strong> ? Les versions suivantes restent dans l'historique.
+            Remplacer la page par l'<strong>itération #{version.version_number}</strong> ? Les itérations suivantes restent dans l'historique.
           </p>
           <button class="btn-secondary py-1 px-3" onClick={() => dispatch({ type: 'CANCEL_RESTORE' })}>Annuler</button>
           <button class="btn-primary py-1 px-3" autoFocus onClick={applyToFigma}>Restaurer</button>
@@ -272,23 +272,21 @@ export function DiffScreen() {
       {loading && <Spinner full />}
       {err     && <p role="alert" class="text-dg-danger text-[12px] p-4">{err}</p>}
 
-      {/* Version de page ouverte depuis « Toutes les versions » : pas de rendu global, on
-          choisit une frame touchée (son diff, et son historique pour la nav ◀▶). */}
-      {data && !frame && pageFrames.length > 0 && (
-        <div class="flex-1 overflow-y-auto p-4 flex flex-col gap-2">
-          <p class="text-[12px] text-dg-text-2">Frames modifiées dans cette version :</p>
-          {pageFrames.map(f => (
-            <button key={f.key} class="text-left px-3.5 py-3 bg-dg-raised hover:bg-dg-hover border border-dg-border rounded-dg text-[13px] flex items-center gap-2 transition-colors"
-              onClick={() => { setFrame({ key: f.key, id: f.id, name: f.name }); setSiblings(frameHistory(siblings, f.key)); }}>
-              <span class="flex-1 truncate">{f.name}</span>
-              <span class="text-[11px] text-dg-text-2">{f.status === 'initial' ? 'nouvelle' : `${f.changes} changement(s)`}</span>
-              <span class="text-dg-text-3"><IconNext /></span>
-            </button>
-          ))}
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label="Frames de l'itération" class="flex gap-1 px-3 py-2 border-b border-dg-border overflow-x-auto flex-shrink-0">
+          {tabs.map(f => {
+            const on = tab?.key === f.key;
+            return (
+              <button key={f.key} role="tab" aria-selected={on} onClick={() => setTab({ key: f.key, id: f.id, name: f.name })}
+                class={`chip text-[11px] px-2.5 py-0.5 border whitespace-nowrap transition-colors ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
+                {f.name}{f.changes > 0 ? ` · ${f.changes}` : ''}
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {data && (frame || pageFrames.length === 0) && (
+      {data && (
         hasPrev ? (
           <div class="flex flex-1 overflow-hidden">
             <div class="flex-1 flex flex-col border-r border-dg-border overflow-hidden relative">
@@ -308,7 +306,7 @@ export function DiffScreen() {
           // v1 : pas de diff (aucun parent), on montre le rendu de la version initiale.
           <div class="flex flex-1 flex-col overflow-hidden relative">
             <div class="px-3 py-2 text-[12px] text-dg-text-2 border-b border-dg-border flex items-center gap-1.5 flex-shrink-0">
-              <IconCamera /><span>Version initiale — le comparatif démarre à la v2</span>
+              <IconCamera /><span>Itération initiale — la comparaison démarre à la #2</span>
             </div>
             {data.render_url && data.render_kind && data.current_frame
               ? <HighlightCanvas url={data.render_url} kind={data.render_kind} frame={data.current_frame}
