@@ -229,7 +229,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
 
       <div class="p-3 border-t border-dg-border flex flex-col gap-2 flex-shrink-0">
         {tracked?.length === 0 && (
-          <p class="text-[12px] text-dg-text-2 text-center">Coche au moins une frame à suivre pour capturer.</p>
+          <p class="text-[12px] text-dg-text-2 text-center">Clique sur « Suivre » à côté d’une frame pour pouvoir capturer.</p>
         )}
         <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}
           title={`Capturer (${captureHint(navigator.platform)})`} aria-keyshortcuts="Control+Enter Meta+Enter">

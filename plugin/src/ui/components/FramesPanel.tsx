@@ -4,7 +4,9 @@ import { frameStats } from '../../frameNav.js';
 import { estimateMs, WARN_MS, type FrameEntry } from '../../trackedFrames.js';
 import { timeAgo } from '../../utils.js';
 import { send } from '../api.js';
-import { IconChevron } from './icons.js';
+import { IconChevron, IconCheck } from './icons.js';
+import { RowMenu } from './RowMenu.js';
+import { untrackedNote } from '../../trackedFrames.js';
 import { Spinner } from './common.js';
 import { useAppStore } from '../../useAppStore.js';
 
@@ -47,7 +49,8 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
   const ms = estimateMs(frames);
   const nodes = tracked.reduce((s, f) => s + f.nodes, 0);
   const shown = q ? frames.filter(f => f.name.toLowerCase().includes(q.toLowerCase())) : frames;
-  const allOn = shown.length > 0 && shown.every(f => f.tracked); // agit sur les frames affichées (filtre compris)
+  const toTrack = shown.filter(f => !f.tracked); // « Tout suivre » agit sur les frames affichées (filtre compris)
+  const track = (ids: string[]) => send({ type: 'SET_TRACKED', nodeIds: ids, tracked: true });
 
   if (!capturable) {
     return (
@@ -72,15 +75,15 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
       <div class="flex items-baseline justify-between px-3 py-1.5">
         <span class="text-[11px] font-medium text-dg-text-2">
           {tracked.length} / {frames.length} frames suivies
-          {shown.length > 1 && (
-            <button type="button" class="ml-2 text-dg-accent-text hover:underline"
-              onClick={() => send({ type: 'SET_TRACKED', nodeIds: shown.map(f => f.id), tracked: !allOn })}>
-              {allOn ? 'Tout retirer' : 'Tout suivre'}
+          {toTrack.length > 1 && (
+            // Suivre en masse, oui ; arrêter en masse, non : ne plus suivre se décide frame par frame.
+            <button type="button" class="ml-2 text-dg-accent-text hover:underline" onClick={() => track(toTrack.map(f => f.id))}>
+              Tout suivre
             </button>
           )}
         </span>
         <span class={`text-[11px] ${ms >= WARN_MS ? 'text-dg-warning' : 'text-dg-text-2'}`}>
-          {tracked.length === 0 ? 'coche les frames à suivre' : `~${nodes} calques · ~${(ms / 1000).toFixed(1)} s`}
+          {tracked.length === 0 ? 'choisis les frames à suivre' : `~${nodes} calques · ~${(ms / 1000).toFixed(1)} s`}
         </span>
       </div>
 
@@ -105,23 +108,29 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
           <div key={f.id} ref={el => { if (el) rows.current.set(f.key, el); else rows.current.delete(f.key); }}
             aria-current={isSel ? 'true' : undefined}
             class={`flex items-center gap-2 h-8 pl-2.5 pr-3 border-l-2 text-[12px] ${isSel ? 'border-dg-accent bg-dg-accent-soft font-semibold' : 'border-transparent hover:bg-dg-hover'}`}>
-            <input type="checkbox" id={`track-${f.id}`} checked={f.tracked}
-              aria-label={`Suivre ${f.name}`}
-              onChange={() => send({ type: 'SET_TRACKED', nodeIds: [f.id], tracked: !f.tracked })} />
+            {/* Suivie : une coche (état, pas un interrupteur). Arrêter passe par le menu ⋯, jamais par un clic distrait. */}
+            <span class="w-3.5 flex-shrink-0 text-dg-accent-text" aria-hidden="true">{f.tracked && <IconCheck />}</span>
             <FrameIcon />
             {hasHistory ? (
-              // Deux cibles distinctes : la case coche, le nom ouvre l'historique (chevron = indice).
+              // Le nom ouvre l'historique (chevron = indice).
               <button type="button" class="flex-1 min-w-0 flex items-center gap-2 text-left"
-                aria-label={`Historique de ${f.name}`} onClick={() => onOpen(f)}>
-                <span class="flex-1 truncate">{f.name}</span>
+                aria-label={`Historique de ${f.name}${f.tracked ? ', suivie' : ', non suivie'}`} onClick={() => onOpen(f)}>
+                <span class={`flex-1 truncate ${f.tracked ? '' : 'text-dg-text-2'}`}>{f.name}</span>
                 <span class="text-[11px] text-dg-text-2 whitespace-nowrap">
-                  {stats.versions} itér.{stats.lastAt ? ` · ${timeAgo(stats.lastAt)}` : ''}
+                  {f.untracked ? untrackedNote(f.untracked) : `${stats.versions} itér.${stats.lastAt ? ` · ${timeAgo(stats.lastAt)}` : ''}`}
                 </span>
                 <span class="text-dg-text-3"><IconChevron /></span>
               </button>
             ) : (
-              <label for={`track-${f.id}`} class={`flex-1 truncate cursor-pointer ${f.tracked ? '' : 'text-dg-text-2'}`}>{f.name}</label>
+              <span class={`flex-1 min-w-0 flex items-center gap-2 ${f.tracked ? '' : 'text-dg-text-2'}`}>
+                <span class="flex-1 truncate">{f.name}</span>
+                {f.untracked && <span class="text-[11px] whitespace-nowrap">{untrackedNote(f.untracked)}</span>}
+              </span>
             )}
+            {f.tracked
+              ? <RowMenu label={f.name} items={[{ label: 'Ne plus suivre', run: () => send({ type: 'SET_TRACKED', nodeIds: [f.id], tracked: false }) }]} />
+              : <button type="button" class="chip flex-shrink-0 text-[11px] px-2 border border-dg-accent-line text-dg-accent-text hover:bg-dg-accent-soft"
+                  aria-label={`Suivre ${f.name}`} onClick={() => track([f.id])}>Suivre</button>}
             {isSel && <span class="sr-only">sélectionnée</span>}
           </div>
         );
