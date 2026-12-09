@@ -1,0 +1,81 @@
+import { describe, it, expect } from 'vitest';
+import { historyEntries, isIteration, iterationsOf } from './history.js';
+import type { Version } from './store.js';
+
+type St = 'initial' | 'modified' | 'unchanged';
+const v = (n: number, frames: Array<[string, St]>, extra: Partial<Version> = {}): Version => ({
+  id: `v${n}`, version_number: n, branch_name: 'main', parent_id: n === 1 ? null : `v${n - 1}`, status: 'draft',
+  ai_summary: null, created_at: `2026-12-0${n}`, author_name: null, author_avatar_url: null,
+  frames: frames.map(([name, status]) => ({ key: `k-${name}`, id: `id-${name}`, name, frame: { w: 1, h: 1 }, status, changes: status === 'modified' ? 1 : 0 })),
+  total_changes: n === 1 ? 0 : frames.filter(f => f[1] === 'modified').length,
+  ...extra,
+});
+
+const shape = (e: ReturnType<typeof historyEntries>[number]) =>
+  e.kind === 'iteration' ? `#${e.version.version_number}` : `${e.text} (#${e.version.version_number})`;
+
+describe('historyEntries', () => {
+  const v1 = v(1, [['Accueil', 'initial']]);
+  const v2 = v(2, [['Accueil', 'modified']]);
+  const v3 = v(3, [['Accueil', 'unchanged'], ['Profil', 'initial']], { scope_in: [{ id: 'id-Profil', name: 'Profil' }] });
+  const v4 = v(4, [['Accueil', 'unchanged'], ['Profil', 'unchanged']]);
+
+  it('itérations, repère de suivi, capture vide masquée ; récent en haut', () => {
+    expect(historyEntries([v1, v2, v3, v4], null).map(shape)).toEqual(['Profil suivie (#3)', '#2', '#1']);
+  });
+
+  it('version sans analyse (ancienne) : toujours une itération', () => {
+    const old = v(2, [], { total_changes: null, frames: null });
+    expect(historyEntries([v1, old], null).map(shape)).toEqual(['#2', '#1']);
+  });
+
+  it('changement + frame sortie : itération puis repère', () => {
+    const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }] });
+    expect(historyEntries([v1, v5], null).map(shape)).toEqual(['#5', 'Brouillon plus suivie (#5)', '#1']);
+  });
+
+  it('plusieurs frames entrées : un seul repère au pluriel', () => {
+    const v2b = v(2, [['Accueil', 'unchanged'], ['A', 'initial'], ['B', 'initial']]);
+    expect(historyEntries([v1, v2b], null).map(shape)).toEqual(['A, B suivies (#2)', '#1']);
+  });
+
+  it('filtre : la frame sortie du suivi garde son repère (par id)', () => {
+    const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }] });
+    expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'id-Brouillon' }).map(shape)).toEqual(['Brouillon plus suivie (#5)']);
+  });
+
+  it('filtre : seules les itérations de la frame, numéros de page inchangés', () => {
+    const p1 = v(1, [['Accueil', 'initial'], ['Panier', 'initial']]);
+    const p2 = v(2, [['Accueil', 'modified'], ['Panier', 'unchanged']]);
+    const p3 = v(3, [['Accueil', 'unchanged'], ['Panier', 'modified']]);
+    const entries = historyEntries([p1, p2, p3], { key: 'k-Panier', id: 'id-Panier' });
+    expect(entries.map(shape)).toEqual(['#3', '#1']);
+    const first = entries[0];
+    expect(first.kind === 'iteration' && first.frames.map(f => f.name)).toEqual(['Panier']);
+  });
+
+  it('filtre : la frame entrée dans le suivi a son repère', () => {
+    expect(historyEntries([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' }).map(shape)).toEqual(['Profil suivie (#3)']);
+  });
+
+  it('itération sans filtre : frames touchées seulement (pas les inchangées)', () => {
+    const e = historyEntries([v1, v(2, [['Accueil', 'modified'], ['Panier', 'unchanged']])], null)[0];
+    expect(e.kind === 'iteration' && e.frames.map(f => f.name)).toEqual(['Accueil']);
+  });
+});
+
+describe('isIteration / iterationsOf', () => {
+  const v1 = v(1, [['Accueil', 'initial']]);
+  const v2 = v(2, [['Accueil', 'modified']]);
+  const v3 = v(3, [['Accueil', 'unchanged'], ['Profil', 'initial']]);
+  const v4 = v(4, [['Accueil', 'unchanged'], ['Profil', 'unchanged']]);
+
+  it('repères et captures vides ne sont pas des itérations', () => {
+    expect([v1, v2, v3, v4].map(isIteration)).toEqual([true, true, false, false]);
+  });
+
+  it('itérations dans l’ordre ancien → récent, filtrables', () => {
+    expect(iterationsOf([v1, v2, v3, v4], null).map(x => x.id)).toEqual(['v1', 'v2']);
+    expect(iterationsOf([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' })).toEqual([]);
+  });
+});

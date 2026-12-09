@@ -1,0 +1,54 @@
+// Historique en itérations : une itération = une capture où le design a changé ; frames entrées ou
+// sorties du suivi = repères ; capture vide = masquée. Pur, testable.
+import type { Version } from './store.js';
+import type { FrameSummary } from './frameNav.js';
+
+export type HistoryEntry =
+  | { kind: 'iteration'; version: Version; frames: FrameSummary[] }
+  | { kind: 'marker'; version: Version; text: string };
+
+export interface FrameFilter { key: string; id: string }
+
+const isFirst = (v: Version) => v.parent_id === null;
+const names = (xs: Array<{ name: string }>) => xs.map(x => x.name).join(', ');
+
+/** Itération : 1re capture, design modifié, ou version ancienne sans analyse (dans le doute, on montre). */
+export function isIteration(v: Version): boolean {
+  return isFirst(v) || v.total_changes == null || v.total_changes > 0;
+}
+
+/** Frames touchées par une itération (toutes à la 1re), restreintes au filtre. */
+function touched(v: Version, f: FrameFilter | null): FrameSummary[] {
+  const fs = (v.frames ?? []).filter(x => (isFirst(v) ? true : x.status === 'modified'));
+  return f ? fs.filter(x => x.key === f.key) : fs;
+}
+
+function markers(v: Version, f: FrameFilter | null): HistoryEntry[] {
+  if (isFirst(v)) return [];
+  const inF = (v.frames ?? []).filter(x => x.status === 'initial' && (!f || x.key === f.key));
+  const outF = (v.scope_out ?? []).filter(x => !f || x.id === f.id);
+  const out: HistoryEntry[] = [];
+  if (inF.length) out.push({ kind: 'marker', version: v, text: `${names(inF)} suivie${inF.length > 1 ? 's' : ''}` });
+  if (outF.length) out.push({ kind: 'marker', version: v, text: `${names(outF)} plus suivie${outF.length > 1 ? 's' : ''}` });
+  return out;
+}
+
+function keep(v: Version, f: FrameFilter | null): boolean {
+  if (!isIteration(v)) return false;
+  return !f || touched(v, f).length > 0;
+}
+
+/** Entrées affichées, récent en haut : chaque itération suivie de ses repères. */
+export function historyEntries(versions: readonly Version[], f: FrameFilter | null): HistoryEntry[] {
+  const out: HistoryEntry[] = [];
+  for (const v of [...versions].reverse()) {
+    if (keep(v, f)) out.push({ kind: 'iteration', version: v, frames: touched(v, f) });
+    out.push(...markers(v, f));
+  }
+  return out;
+}
+
+/** Itérations dans l'ordre ancien → récent (navigation ◀▶ du diff). */
+export function iterationsOf(versions: readonly Version[], f: FrameFilter | null): Version[] {
+  return versions.filter(v => keep(v, f));
+}
