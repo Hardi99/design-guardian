@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames,
-  TRACKED_KEY, MS_PER_NODE, type TrackableNode,
+  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame,
+  TRACKED_KEY, MS_PER_NODE, untrackedNote, type TrackableNode,
 } from './trackedFrames.js';
 
 function fake(id: string, name: string, children: TrackableNode[] = [], data: Record<string, string> = {}): TrackableNode {
@@ -29,6 +29,25 @@ describe('isTracked / setTracked', () => {
     setTracked(n, true);
     setTracked(n, false);
     expect(isTracked(n)).toBe(false);
+  });
+});
+
+// Ne plus suivre est un choix volontaire et visible : qui, et quand, reste écrit sur la frame.
+describe('setTracked — qui a retiré le suivi, et quand', () => {
+  it('retirer note l’auteur et la date ; la liste les montre', () => {
+    const n = fake('a', 'A');
+    setTracked(n, true);
+    setTracked(n, false, { by: 'Marc', at: '2026-12-09T10:00:00Z' });
+    expect(listFrames([n])[0].untracked).toEqual({ by: 'Marc', at: '2026-12-09T10:00:00Z' });
+  });
+  it('suivre à nouveau efface la note', () => {
+    const n = fake('a', 'A');
+    setTracked(n, false, { by: 'Marc', at: '2026-12-09T10:00:00Z' });
+    setTracked(n, true);
+    expect(listFrames([n])[0].untracked).toBeUndefined();
+  });
+  it('frame jamais suivie : aucune note', () => {
+    expect(listFrames([fake('a', 'A')])[0].untracked).toBeUndefined();
   });
 });
 
@@ -163,17 +182,9 @@ describe('locateFrame — « Voir sur le canvas »', () => {
   });
 });
 
-describe('topFrames — calque cliqué dans le canvas → sa frame de premier niveau', () => {
-  type N = { id: string; parent: N | null };
-  const page: N = { id: 'page', parent: null };
-  const frame: N = { id: 'f', parent: page };
-  const child: N = { id: 'c', parent: frame };
-  const deep: N = { id: 'd', parent: child };
-  it('remonte jusqu’à la frame, sans doublon', () => {
-    expect(topFrames([deep, child, frame], 'page').map(n => n.id)).toEqual(['f']);
-  });
-  it('hors de la page courante → ignoré', () => {
-    const x: N = { id: 'x', parent: { id: 'autre', parent: null } };
-    expect(topFrames([x], 'page')).toEqual([]);
+
+describe('untrackedNote — texte court sur la ligne de la frame', () => {
+  it('« retirée par Marc · il y a … »', () => {
+    expect(untrackedNote({ by: 'Marc', at: new Date(Date.now() - 2 * 3600_000).toISOString() })).toMatch(/^retirée par Marc · /);
   });
 });

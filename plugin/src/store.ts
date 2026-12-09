@@ -1,5 +1,5 @@
 import { createStore } from 'zustand/vanilla'
-import type { FigmaSnapshot, PluginAuthor } from './types.js'
+import type { FigmaSnapshot, PluginAuthor, MainToUI } from './types.js'
 import type { FrameSummary } from './frameNav.js'
 
 // ─── Domain types ─────────────────────────────────────────────────────────────
@@ -42,7 +42,10 @@ interface AppData {
   tab:          { key: string; id: string; name: string } | null // onglet (frame) ouvert dans l'écran Comparer
   timeline:     Version[]   // versions de la page (ancien→récent) : historique d'une frame, avec ses repères
   splitOffer:   { here: string[]; elsewhere: string[] } | null // projet partagé avec d'autres fichiers (cf. fileSplit.ts)
+  framesList:   FramesList | null // dernière liste des frames de la page reçue de Figma ; null = pas encore reçue
 }
+
+export type FramesList = Omit<Extract<MainToUI, { type: 'FRAMES_LIST' }>, 'type'>
 
 // État complet = données + actions
 export interface AppState extends AppData {
@@ -58,6 +61,7 @@ export interface AppState extends AppData {
   setDiffVersion: (v: Version | null)                     => void
   setSiblings:    (v: Version[])                          => void
   setSplitOffer:  (o: AppData['splitOffer'])              => void
+  setFramesList:  (l: FramesList)                         => void
   setFrame:       (f: AppData['frame'])                   => void
   setFilter:      (f: AppData['filter'])                  => void
   setTab:         (t: AppData['tab'])                     => void
@@ -86,6 +90,7 @@ export const INITIAL_STATE: AppData = {
   tab:          null,
   timeline:     [],
   splitOffer:   null,
+  framesList:   null,
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -108,6 +113,7 @@ export const appStore = createStore<AppState>()((set) => ({
   setDiffVersion: (diffVersion)            => set({ diffVersion }),
   setSiblings:    (siblings)               => set({ siblings }),
   setSplitOffer:  (splitOffer)             => set({ splitOffer }),
+  setFramesList:  (framesList)             => set({ framesList }),
   setFrame:       (frame)                  => set({ frame }),
   setFilter:      (filter)                 => set({ filter }),
   setTab:         (tab)                    => set({ tab }),

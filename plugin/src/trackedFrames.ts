@@ -17,8 +17,10 @@ export interface TrackableNode {
 }
 
 import { IDENTITY_KEY, OWNER_KEY } from './identity.js';
+import { timeAgo } from './utils.js';
 
 export const TRACKED_KEY = 'dg_tracked';
+export const UNTRACKED_KEY = 'dg_untracked'; // JSON { by, at } : qui a retiré le suivi, et quand
 
 /**
  * Taux d'extraction MESURÉ (spikes 2 et 3 : 2 à 3 ms/nœud selon la profondeur et la
@@ -37,14 +39,33 @@ export interface FrameEntry {
   type: string;
   tracked: boolean;
   nodes: number; // 0 pour une frame non suivie — elle n'est pas traversée
+  untracked?: Untracked; // suivie autrefois, retirée par… (absent si jamais suivie ou suivie)
 }
+
+export interface Untracked { by: string; at: string }
 
 export function isTracked(n: TrackableNode): boolean {
   return n.getPluginData(TRACKED_KEY) === '1';
 }
 
-export function setTracked(n: TrackableNode, on: boolean): void {
-  try { n.setPluginData(TRACKED_KEY, on ? '1' : ''); } catch { /* viewer read-only */ }
+/** Suivre efface la note de retrait ; retirer l'écrit (qui, quand) : la frame le dit à tous les éditeurs. */
+export function setTracked(n: TrackableNode, on: boolean, untracked?: Untracked): void {
+  try {
+    n.setPluginData(TRACKED_KEY, on ? '1' : '');
+    n.setPluginData(UNTRACKED_KEY, !on && untracked ? JSON.stringify(untracked) : '');
+  } catch { /* viewer read-only */ }
+}
+
+/** Texte court affiché sur la ligne d'une frame retirée du suivi. */
+export function untrackedNote(u: Untracked): string {
+  return `retirée par ${u.by} · ${timeAgo(u.at)}`;
+}
+
+function readUntracked(n: TrackableNode): Untracked | undefined {
+  try {
+    const u = JSON.parse(n.getPluginData(UNTRACKED_KEY) || 'null') as Partial<Untracked> | null;
+    return u && typeof u.by === 'string' && typeof u.at === 'string' ? { by: u.by, at: u.at } : undefined;
+  } catch { return undefined; }
 }
 
 export function countNodes(n: TrackableNode): number {
@@ -63,7 +84,8 @@ export function listFrames(children: readonly TrackableNode[]): FrameEntry[] {
   // Ordre du panneau Calques : page.children va du dessous vers le dessus, Figma affiche le dessus en premier.
   return [...children].reverse().map(n => {
     const tracked = isTracked(n);
-    return { id: n.id, key: frameKey(n), name: n.name, type: n.type, tracked, nodes: tracked ? countNodes(n) : 0 };
+    const untracked = tracked ? undefined : readUntracked(n);
+    return { id: n.id, key: frameKey(n), name: n.name, type: n.type, tracked, nodes: tracked ? countNodes(n) : 0, ...(untracked ? { untracked } : {}) };
   });
 }
 
@@ -114,12 +136,3 @@ export function assignFloating(candidates: readonly Box[], hosts: readonly Box[]
   return out;
 }
 
-/** Frames de premier niveau (enfants directs de la page) des calques sélectionnés, sans doublon. */
-export function topFrames<N extends { id: string; parent: N | null }>(selection: readonly N[], pageId: string): N[] {
-  const out = new Map<string, N>();
-  for (let n of selection) {
-    while (n.parent && n.parent.id !== pageId) n = n.parent;
-    if (n.parent) out.set(n.id, n);
-  }
-  return [...out.values()];
-}

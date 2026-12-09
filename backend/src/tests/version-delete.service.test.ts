@@ -53,9 +53,14 @@ describe('isEmptyCapture', () => {
     const next = page(frame('1:1', 'A'), frame('2:2', 'B'));
     expect(isEmptyCapture(same, analyzeSnapshot(same, next))).toBe(false);
   });
-  it('une frame sort du suivi : pas vide (repère)', () => {
+  // Ne plus suivre est un réglage, pas un changement de design : « Rien n'a changé ».
+  it('une frame retirée du suivi (toujours sur la page) : vide', () => {
     const prev = page(frame('1:1', 'A'), frame('2:2', 'B'));
-    expect(isEmptyCapture(prev, analyzeSnapshot(prev, same))).toBe(false);
+    expect(isEmptyCapture(prev, analyzeSnapshot(prev, { ...same, pageKeys: ['1:1', '2:2'] }))).toBe(true);
+  });
+  it('une frame supprimée de la page : pas vide (repère)', () => {
+    const prev = page(frame('1:1', 'A'), frame('2:2', 'B'));
+    expect(isEmptyCapture(prev, analyzeSnapshot(prev, { ...same, pageKeys: ['1:1'] }))).toBe(false);
   });
   it('le design a changé : pas vide', () => {
     expect(isEmptyCapture(same, analyzeSnapshot(same, page(frame('1:1', 'A', 0))))).toBe(false);

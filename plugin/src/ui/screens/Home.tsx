@@ -72,10 +72,12 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const [tabChoice, setTab]     = useState<'frames' | 'versions' | null>(null);
   const [loading,  setLoading]  = useState(true);
   const [err,      setErr]      = useState<string | null>(null);
-  const [pages,    setPages]    = useState<Array<{ id: string; name: string }>>([]);
   const [seen,     setSeen]     = useState<number | null>(null);
-  const [tracked,  setTracked]  = useState<string[] | null>(null); // noms des frames suivies ; null = liste pas encore reçue
-  const [chips,    setChips]    = useState<FrameEntry[]>([]);      // frames suivies, ordre du panneau Calques (puces de filtre)
+  // Liste des frames : gardée dans le store, elle survit au passage par l'écran de capture (jamais « 0 / 0 »).
+  const framesList     = useAppStore(s => s.framesList);
+  const pages          = framesList?.pages ?? [];
+  const chips: FrameEntry[] = framesList?.frames.filter(f => f.tracked) ?? []; // frames suivies, ordre du panneau Calques
+  const tracked        = framesList ? chips.map(f => f.name) : null;        // null = liste pas encore reçue
   const [reload,   setReload]   = useState(0);
   const [toDelete, setToDelete] = useState<Version | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -117,7 +119,6 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
     const handler = (e: MessageEvent) => {
       const msg = e.data.pluginMessage as MainToUI;
       if (!msg) return;
-      if (msg.type === 'FRAMES_LIST') { setPages(msg.pages ?? []); setTracked(msg.frames.filter(f => f.tracked).map(f => f.name)); setChips(msg.frames.filter(f => f.tracked)); return; }
       if (msg.type === 'SEEN') { if (msg.assetId === asset.id) { seenAtOpen.set(asset.id, msg.versionNumber); setSeen(msg.versionNumber); } return; }
       if (msg.type !== 'VERSION_CACHE' || msg.assetId !== asset.id || freshLoaded.current) return;
       setVersions(msg.versions);
@@ -228,7 +229,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
 
       <div class="p-3 border-t border-dg-border flex flex-col gap-2 flex-shrink-0">
         {tracked?.length === 0 && (
-          <p class="text-[12px] text-dg-text-2 text-center">Coche au moins une frame à suivre pour capturer.</p>
+          <p class="text-[12px] text-dg-text-2 text-center">Clique sur « Suivre » à côté d’une frame pour pouvoir capturer.</p>
         )}
         <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}
           title={`Capturer (${captureHint(navigator.platform)})`} aria-keyshortcuts="Control+Enter Meta+Enter">

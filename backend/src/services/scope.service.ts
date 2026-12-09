@@ -64,8 +64,8 @@ export function firstCheckpointNote(frames: Named[]): string {
   return `Première itération · ${frames.length} frame${frames.length > 1 ? 's suivies' : ' suivie'} : ${list(frames)}`;
 }
 
-// Une frame sortie du suivi (décochée, coupée, supprimée) disparaît des diffs suivants : sans
-// ce texte, le designer ne sait pas qu'elle n'est plus protégée.
+// Une frame supprimée de la page disparaît des diffs suivants : c'est un changement de design,
+// il est dit. Ne plus suivre une frame est un réglage (noté sur la frame dans le plugin) : jamais dit ici.
 type Out = Named & { deleted?: boolean };
 type Scope = { scopeIn?: Named[]; scopeOut?: Out[] };
 const part = (f: Named[], one: string, many: string, rest: string) =>
@@ -74,7 +74,6 @@ const part = (f: Named[], one: string, many: string, rest: string) =>
 export function scopeNote({ scopeIn = [], scopeOut = [] }: Scope): string | null {
   const parts = [
     part(scopeIn, 'Ajoutée', 'Ajoutées', 'au suivi'),
-    part(scopeOut.filter(f => !f.deleted), 'Retirée', 'Retirées', 'du suivi'),
     part(scopeOut.filter(f => f.deleted), 'Supprimée', 'Supprimées', 'de la page'),
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;

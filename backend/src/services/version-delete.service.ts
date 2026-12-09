@@ -29,10 +29,11 @@ export function analyzeSnapshot(prev: FigmaSnapshot | null, snap: FigmaSnapshot)
   return { analysisJson: delta, aiSummary: scopeNote(delta) ?? 'Rien n’a changé.', needsAi: null };
 }
 
-/** Capture où rien n'a bougé : ni le design ni le suivi des frames (jamais la 1re). */
+/** Capture où rien n'a bougé (jamais la 1re). Une frame retirée du suivi n'est pas un changement :
+ *  seules comptent une frame ajoutée au suivi pour la 1re fois et une frame supprimée de la page. */
 export function isEmptyCapture(prev: FigmaSnapshot | null, a: Analysis): boolean {
   const d = a.analysisJson;
-  return !!prev && !!d && d.totalChanges === 0 && !d.scopeIn?.length && !d.scopeOut?.length;
+  return !!prev && !!d && d.totalChanges === 0 && !d.scopeIn?.length && !d.scopeOut?.some(f => f.deleted);
 }
 
 /** Méta d'une capture, ou `skip` si elle est vide et que le client demande de ne pas l'enregistrer

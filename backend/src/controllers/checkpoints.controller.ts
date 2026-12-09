@@ -9,6 +9,7 @@ import { sendCheckpointNotification } from '../services/notification.service.js'
 import { createCheckpointSchema, uploadRenderSchema } from '../types/api.js';
 import { isNodeMismatch } from '../services/node-match.js';
 import { createVersionAtomic, downloadSnapshot, uploadRender } from '../services/versioning.service.js';
+import { withReturningFrames } from '../services/continuity.service.js';
 import { framesToRender } from '../services/frames.service.js';
 import type { CheckpointResponse, ErrorResponse } from '../types/api.js';
 import type { FigmaSnapshot, DeltaJSON } from '../types/figma.js';
@@ -58,9 +59,14 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
     author: body.author,
     computeMeta: async (prev) => {
       pendingDelta = null; // reset par tentative : sur retry 23505, seul le dernier slot fait foi
-      const prevSnapshot = prev?.storage_path ? await downloadSnapshot(storage, prev.storage_path) : null;
-      if (prev?.storage_path && !prevSnapshot) return { analysisJson: null, aiSummary: null };
-      const a = captureMeta(prevSnapshot, body.snapshot_json as FigmaSnapshot, body.skip_unchanged === true);
+      const downloaded = prev?.storage_path ? await downloadSnapshot(storage, prev.storage_path) : null;
+      if (prev?.storage_path && !downloaded) return { analysisJson: null, aiSummary: null };
+      // Une frame qui revient dans le suivi est comparée à son dernier état connu (continuité).
+      const snap = body.snapshot_json as FigmaSnapshot;
+      const prevSnapshot = downloaded
+        ? await withReturningFrames(supabase, storage, { assetId: body.asset_id, branchName: body.branch_name }, downloaded, snap)
+        : null;
+      const a = captureMeta(prevSnapshot, snap, body.skip_unchanged === true);
       if ('skip' in a) return a;
       pendingDelta = a.needsAi;
       return { analysisJson: a.analysisJson, aiSummary: a.aiSummary };

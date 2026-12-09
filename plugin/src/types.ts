@@ -107,7 +107,6 @@ export type MainToUI =
   | { type: 'SEEN'; assetId: string; versionNumber: number | null }
   // Page-centric : toutes les frames de la page courante, suivies ou non.
   // `capturable` est false sur une page dg/* → l'UI explique AVANT que l'utilisateur clique.
-  | { type: 'SELECTION'; keys: string[] } // frames sélectionnées dans Figma (clés)
   | { type: 'FRAMES_LIST'; frames: FrameEntry[]; pageName: string; capturable: boolean; pages: Array<{ id: string; name: string }> };
 
 // Minimal delta shape for canvas restoration (structural subset of DeltaJSON)

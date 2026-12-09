@@ -20,7 +20,7 @@ let capturedComponents = new Map<string, ComponentInfo>();
 import { IDENTITY_KEY } from './identity.js';
 import { ensureNodeIdentity, propagateIdentity, claimIdentity, readDgId, findByDgId, adoptMovedIdentities, type BranchNode, type IdentifiableNode } from './figmaIdentity.js';
 import { decodeBase64Utf8 } from './utils.js';
-import { listFrames, locateFrame, topFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
+import { listFrames, locateFrame, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
 
 figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 
@@ -28,20 +28,6 @@ figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 function sendFileInfo(fileKey: string) {
   send({ type: 'FILE_INFO', fileKey, fileName: figma.root.name, pageId: figma.currentPage.id, pageName: figma.currentPage.name });
 }
-// Calque cliqué dans le canvas → sa frame est mise en avant dans le plugin ET suivie
-// (un calque intérieur compte pour sa frame). Jamais sur les pages techniques dg/.
-function sendSelection(): void {
-  const page = figma.currentPage;
-  const frames = topFrames(page.selection as unknown as Array<{ id: string; parent: never }>, page.id) as unknown as TrackableNode[];
-  if (isCapturablePage(page.name)) {
-    const fresh = frames.filter(n => !isTracked(n));
-    for (const n of fresh) setTracked(n, true);
-    if (fresh.length) sendFrames();
-  }
-  send({ type: 'SELECTION', keys: frames.map(frameKey) });
-}
-figma.on('selectionchange', sendSelection);
-
 figma.on('currentpagechange', () => {
   send({ type: 'PAGE_CHANGED', pageId: figma.currentPage.id, pageName: figma.currentPage.name });
   sendFrames(); // l'accueil affiche les frames (et le sélecteur) de la nouvelle page
@@ -218,7 +204,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       await figma.clientStorage.setAsync('dg_vcache_' + msg.assetId, { versions: msg.versions, branches: msg.branches });
       break;
 
-    case 'REQUEST_FRAMES': sendFrames(); sendSelection(); break;
+    case 'REQUEST_FRAMES': sendFrames(); break;
 
     case 'SHOW_ON_CANVAS': {
       // Page courante d'abord (aucun chargement) ; sinon toutes les pages (chargement différé).
@@ -240,10 +226,21 @@ figma.ui.onmessage = async (raw: unknown) => {
       break;
     }
 
-    case 'SET_TRACKED': { // une case, ou « Tout suivre / Tout retirer » en 1 clic
+    case 'SET_TRACKED': { // suivre : une case ou « Tout suivre » ; ne plus suivre : menu ⋯ d'une frame
       const ids = new Set(msg.nodeIds);
-      for (const node of figma.currentPage.children) if (ids.has(node.id)) setTracked(node as unknown as TrackableNode, msg.tracked);
+      const nodes = figma.currentPage.children.filter(n => ids.has(n.id)) as unknown as TrackableNode[];
+      // Ne plus suivre n'efface rien (l'historique reste, et reprend si on la suit à nouveau) : pas de
+      // confirmation, mais l'auteur est noté sur la frame et la notification propose d'annuler.
+      const by = { by: figma.currentUser?.name ?? 'Quelqu’un', at: new Date().toISOString() };
+      for (const n of nodes) setTracked(n, msg.tracked, by);
       sendFrames(); // liste à jour → l'estimation se recalcule côté UI
+      if (!msg.tracked && nodes.length) {
+        const label = nodes.length === 1 ? `« ${nodes[0].name.slice(0, 40)} » n'est plus suivie.` : `${nodes.length} frames ne sont plus suivies.`;
+        figma.notify(`${label} ${nodes.length === 1 ? "Son" : "Leur"} historique reste.`, { timeout: 6000, button: { text: 'Annuler', action: () => {
+          for (const n of nodes) { try { setTracked(n, true); } catch { /* frame supprimée entre-temps */ } }
+          sendFrames();
+        } } });
+      }
       break;
     }
   }
@@ -817,7 +814,7 @@ async function handleSnapshot(): Promise<void> {
 
   const tracked = page.children.filter(c => isTracked(c as unknown as TrackableNode));
   if (tracked.length === 0) {
-    fail('Aucune frame suivie. Coche les frames à suivre dans la liste, puis relance la capture.');
+    fail('Aucune frame suivie. Clique sur « Suivre » à côté des frames à protéger, puis relance la capture.');
     return;
   }
 
