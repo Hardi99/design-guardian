@@ -14,7 +14,6 @@ export interface Version {
   author_name: string | null; author_avatar_url: string | null;
   frames?: FrameSummary[] | null; // page-centric : résumé par frame (/tree)
   total_changes?: number | null;                        // null/absent = version ancienne sans analyse
-  scope_in?: Array<{ id: string; name: string }> | null;  // frames entrées dans le suivi
   scope_out?: Array<{ id: string; name: string; deleted?: boolean }> | null; // sorties du suivi (deleted : plus sur la page)
 }
 

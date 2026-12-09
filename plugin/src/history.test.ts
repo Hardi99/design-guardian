@@ -17,7 +17,7 @@ const shape = (e: ReturnType<typeof historyEntries>[number]) =>
 describe('historyEntries', () => {
   const v1 = v(1, [['Accueil', 'initial']]);
   const v2 = v(2, [['Accueil', 'modified']]);
-  const v3 = v(3, [['Accueil', 'unchanged'], ['Profil', 'initial']], { scope_in: [{ id: 'id-Profil', name: 'Profil' }] });
+  const v3 = v(3, [['Accueil', 'unchanged'], ['Profil', 'initial']]);
   const v4 = v(4, [['Accueil', 'unchanged'], ['Profil', 'unchanged']]);
 
   it('itérations, repère de suivi, capture vide masquée ; récent en haut', () => {

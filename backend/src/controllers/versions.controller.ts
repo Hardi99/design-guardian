@@ -38,7 +38,7 @@ versionsRouter.get('/tree', pluginMiddleware, async (c) => {
   const { data, error } = await supabase
     .from('versions')
     // frames : extrait JSON du résumé par frame (page-centric), pas le delta entier.
-    .select('id, version_number, branch_name, status, ai_summary, author_name, author_figma_id, author_avatar_url, created_at, parent_id, asset_id, figma_node_id, approved_at, approved_by, frames:analysis_json->frames, total_changes:analysis_json->totalChanges, scope_in:analysis_json->scopeIn, scope_out:analysis_json->scopeOut')
+    .select('id, version_number, branch_name, status, ai_summary, author_name, author_figma_id, author_avatar_url, created_at, parent_id, asset_id, figma_node_id, approved_at, approved_by, frames:analysis_json->frames, total_changes:analysis_json->totalChanges, scope_out:analysis_json->scopeOut')
     .eq('asset_id', asset_id)
     .order('created_at', { ascending: true });
 

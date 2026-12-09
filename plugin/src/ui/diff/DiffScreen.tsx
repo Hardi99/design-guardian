@@ -256,7 +256,7 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
       {canRestore && confirmingRestore && (
         <div role="alertdialog" aria-labelledby="restore-q" class="px-3 py-2.5 border-b border-dg-border bg-dg-accent-soft flex items-center gap-2 flex-shrink-0">
           <p id="restore-q" class="flex-1 text-[12px] leading-snug">
-            Remplacer la page par l'<strong>itération #{version.version_number}</strong> ? Les itérations suivantes restent dans l'historique.
+            Remplacer <strong>toutes les frames suivies</strong> de la page{tabs.length > 1 && tab ? <> (pas seulement « {tab.name} »)</> : null} par l'<strong>itération #{version.version_number}</strong> ? Les itérations suivantes restent dans l'historique.
           </p>
           <button class="btn-secondary py-1 px-3" onClick={() => dispatch({ type: 'CANCEL_RESTORE' })}>Annuler</button>
           <button class="btn-primary py-1 px-3" autoFocus onClick={applyToFigma}>Restaurer</button>
