@@ -7,3 +7,17 @@ export const PNG_SCALES = [2, 1, 0.5] as const;
 export function chooseFormat(svgB64Len: number, svgMax = SVG_MAX_B64): 'svg' | 'png' {
   return svgB64Len <= svgMax ? 'svg' : 'png';
 }
+
+// Fond de la frame tel que le canvas le montre. L'export l'omet quand « Afficher dans les
+// exports » est décoché sur le remplissage : l'aperçu le remet dessous (sinon fond transparent).
+type PaintLike = { type: string; color?: { r: number; g: number; b: number }; opacity?: number; visible?: boolean };
+export function frameBackground(fills: readonly PaintLike[]): string | null {
+  const top = [...fills].reverse().find(p => p.visible !== false && p.type === 'SOLID' && p.color);
+  if (!top?.color) return null;
+  const c = (v: number) => Math.round(v * 255);
+  return `rgba(${c(top.color.r)},${c(top.color.g)},${c(top.color.b)},${top.opacity ?? 1})`;
+}
+
+export function withSvgBackground(svg: string, color: string): string {
+  return svg.replace(/<svg\b[^>]*>/, m => `${m}<rect width="100%" height="100%" fill="${color}"/>`);
+}

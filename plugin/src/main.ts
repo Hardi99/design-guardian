@@ -4,10 +4,10 @@
 
 import type { MainToUI, UIToMain, NodeSnapshot, FigmaFill, FigmaStroke, FigmaVectorPath, FigmaEffect, FigmaSnapshot } from './types';
 import type { Asset, Version } from './store.js';
-import { chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
+import { frameBackground, chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
 import { computeCornerRadii, type CornerInput } from './cornerRadii.js';
 import { changedProps, pickMatch, planResize } from './restoreDiff.js';
-import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, type HistoryFrameInfo } from './restoreClone.js';
+import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
 import { decideFileId, isValidFileId, generateFileId, FILE_ID_KEY } from './fileId.js';
 import { classifyPresence, shouldOfferSplit, parseDismissed, SPLIT_DISMISSED_KEY } from './fileSplit.js';
 import { autoLayoutOf, strokeOf, spreadOf, variantOf, collectComponents, type ComponentInfo, type TreeLike, type AutoLayoutLike, type PaintLike, type EffectLike } from './capture.js';
@@ -28,6 +28,19 @@ figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 function sendFileInfo(fileKey: string) {
   send({ type: 'FILE_INFO', fileKey, fileName: figma.root.name, pageId: figma.currentPage.id, pageName: figma.currentPage.name });
 }
+// Frame sélectionnée dans Figma → mise en avant dans la liste du plugin (un calque intérieur
+// compte pour sa frame de premier niveau).
+function sendSelection(): void {
+  const page = figma.currentPage;
+  const keys = new Set<string>();
+  for (let n of page.selection as readonly BaseNode[]) {
+    while (n.parent && n.parent.id !== page.id) n = n.parent;
+    if (n.parent) keys.add(frameKey(n as unknown as TrackableNode));
+  }
+  send({ type: 'SELECTION', keys: [...keys] });
+}
+figma.on('selectionchange', sendSelection);
+
 figma.on('currentpagechange', () => {
   send({ type: 'PAGE_CHANGED', pageId: figma.currentPage.id, pageName: figma.currentPage.name });
   sendFrames(); // l'accueil affiche les frames (et le sélecteur) de la nouvelle page
@@ -172,7 +185,7 @@ figma.ui.onmessage = async (raw: unknown) => {
     case 'RENDER_FRAMES': {
       // Rendus par frame, demandés APRÈS le POST (le serveur sait lesquelles ont changé).
       // Notés AVANT de rendre : un plugin fermé ou un Figma qui plante en route ne les perd plus.
-      const items = msg.frames.map(f => ({ versionId: msg.versionId, key: f.key, id: f.id, hash: captureHashes.get(f.key) }));
+      const items = msg.frames.map(f => ({ versionId: msg.versionId, key: f.key, id: f.id, hash: msg.fromCopies ? undefined : captureHashes.get(f.key) }));
       await updatePending(l => addPending(l, items, Date.now()));
       await storing; // copies de la version marquées (cf. STORE_HISTORY_CLONE)
       await renderPending(items.map(i => ({ ...i, at: Date.now() })));
@@ -181,6 +194,20 @@ figma.ui.onmessage = async (raw: unknown) => {
     case 'RETRY_RENDERS': // à l'ouverture : les rendus restés en route la dernière fois
       await renderPending(await updatePending(l => freshPending(l, Date.now(), PENDING_RENDER_MAX_AGE_MS)));
       break;
+    case 'DELETE_VERSION': { // version supprimée côté serveur : ses copies et ses rendus en attente partent avec
+      await updatePending(l => l.filter(p => p.versionId !== msg.versionId));
+      const hist = await historyPage(false);
+      if (!hist) break;
+      const { remove, update } = dropVersion(readHistoryFrames(hist), msg.versionId);
+      for (const u of update) {
+        const c = hist.children.find(n => n.id === u.id);
+        c?.setPluginData('dg_history_versions', JSON.stringify(u.versionIds));
+        c?.setPluginData('dg_history_version', '');
+        c?.setPluginData('dg_history_gold', JSON.stringify(u.gold));
+      }
+      for (const id of remove) hist.children.find(n => n.id === id)?.remove();
+      break;
+    }
     case 'RENDER_DONE': // l'UI a bien envoyé ce rendu au serveur
       await updatePending(l => removePending(l, msg.versionId, msg.key));
       break;
@@ -188,7 +215,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       await figma.clientStorage.setAsync('dg_vcache_' + msg.assetId, { versions: msg.versions, branches: msg.branches });
       break;
 
-    case 'REQUEST_FRAMES': sendFrames(); break;
+    case 'REQUEST_FRAMES': sendFrames(); sendSelection(); break;
 
     case 'SHOW_ON_CANVAS': {
       // Page courante d'abord (aucun chargement) ; sinon toutes les pages (chargement différé).
@@ -636,7 +663,8 @@ async function renderPending(list: PendingRender[]): Promise<void> {
     const node = src.kind === 'copy' ? hist?.children.find(c => c.id === src.nodeId) : src.kind === 'live' ? liveNode : undefined;
     if (!node) { await updatePending(l => removePending(l, p.versionId, p.key)); continue; }
     const r = await exportRender(node);
-    if (r) send({ type: 'FRAME_RENDERED', versionId: p.versionId, key: p.key, b64: r.b64, kind: r.kind });
+    const fills = 'fills' in node && Array.isArray(node.fills) ? node.fills as readonly Paint[] : [];
+    if (r) send({ type: 'FRAME_RENDERED', versionId: p.versionId, key: p.key, b64: r.b64, kind: r.kind, bg: frameBackground(fills) ?? undefined });
   }
 }
 

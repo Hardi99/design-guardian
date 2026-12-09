@@ -21,10 +21,10 @@ export function Header({ title, subtitle, onBack, right }: {
 // Pro = simple étiquette (rien à faire au clic, donc pas un bouton) ; Free = invitation à passer Pro.
 export function PlanBadge({ plan, onUpgrade }: { plan: Plan; onUpgrade: () => void }) {
   if (plan !== 'free') return (
-    <span class="chip bg-dg-gradient text-dg-on-accent" aria-label="Plan Pro — checkpoints illimités."><IconStar /> Pro</span>
+    <span class="chip bg-dg-gradient text-dg-on-accent" aria-label="Plan Pro."><IconStar /> Pro</span>
   );
   return (
     <button class="chip border border-dg-accent-line text-dg-accent-text hover:bg-dg-accent-soft transition-colors"
-      aria-label="Plan Free — 10 checkpoints max. Passer à Pro." onClick={onUpgrade}>Free · Passer Pro</button>
+      aria-label="Plan Free. Passer à Pro." onClick={onUpgrade}>Free · Passer Pro</button>
   );
 }

@@ -77,7 +77,7 @@ describe('sendCheckpointNotification', () => {
       branchName: 'feat/x', versionNumber: 4, aiSummary: 'a déplacé le bouton',
     });
     const arg = mockEmailSend.mock.lastCall![0];
-    expect(arg.subject).toBe('[Design Guardian] Nouveau checkpoint — Mon Projet');
+    expect(arg.subject).toBe('[Design Guardian] Nouvelle version — Mon Projet');
     expect(arg.html).toContain('Alice');
     expect(arg.html).toContain('v4');
     expect(arg.html).toContain('feat/x');

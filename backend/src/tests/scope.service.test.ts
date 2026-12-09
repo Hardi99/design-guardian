@@ -111,11 +111,11 @@ describe('classifyScopeChanges — frame suivie coupée-collée', () => {
 describe('textes de périmètre — sans IA, jamais « Aucune modification » trompeur', () => {
   const fr = (...names: string[]) => names.map((name, i) => ({ id: String(i), name }));
   it('première capture : les frames suivies, nommées', () => {
-    expect(firstCheckpointNote(fr('Accueil', 'Panier', 'Profil'))).toBe('Premier checkpoint · 3 frames suivies : Accueil, Panier, Profil');
-    expect(firstCheckpointNote(fr('Accueil'))).toBe('Premier checkpoint · 1 frame suivie : Accueil');
+    expect(firstCheckpointNote(fr('Accueil', 'Panier', 'Profil'))).toBe('Première version · 3 frames suivies : Accueil, Panier, Profil');
+    expect(firstCheckpointNote(fr('Accueil'))).toBe('Première version · 1 frame suivie : Accueil');
   });
   it('au-delà de 3 noms : « + N autres »', () => {
-    expect(firstCheckpointNote(fr('A', 'B', 'C', 'D', 'E'))).toBe('Premier checkpoint · 5 frames suivies : A, B, C + 2 autres');
+    expect(firstCheckpointNote(fr('A', 'B', 'C', 'D', 'E'))).toBe('Première version · 5 frames suivies : A, B, C + 2 autres');
   });
   it('frames entrées dans le suivi : texte seul, ou ajouté au résumé IA', () => {
     expect(scopeNote({ scopeIn: fr('Panier') })).toBe('Nouvelle frame suivie : Panier');

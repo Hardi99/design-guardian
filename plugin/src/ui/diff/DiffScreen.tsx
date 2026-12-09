@@ -321,7 +321,7 @@ export function DiffScreen() {
               <IconCamera size={24} />
             </div>
             <div class="flex flex-col gap-1">
-              <p class="text-[14px] font-semibold text-dg-text">Checkpoint initial</p>
+              <p class="text-[14px] font-semibold text-dg-text">Première version</p>
               <p class="text-[12px] text-dg-text-2">{heavyDone ? 'Le diff visuel apparaîtra à partir de la v2' : 'Chargement du rendu…'}</p>
             </div>
             <p class="text-[12px] text-dg-text-2">

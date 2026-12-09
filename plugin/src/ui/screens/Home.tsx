@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import type { MainToUI } from '../../types.js';
 import type { Version } from '../../store.js';
 import { useAppStore } from '../../useAppStore.js';
-import { frameHistory, defaultHomeTab, sinceLastVisit } from '../../frameNav.js';
+import { frameHistory, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames } from '../../frameNav.js';
 import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
 import { pageOptions } from '../historyPick.js';
@@ -13,6 +13,8 @@ import { SummaryCard } from '../components/SummaryCard.js';
 import { SinceVisitCard } from '../components/SinceVisitCard.js';
 import { FramesPanel } from '../components/FramesPanel.js';
 import { VersionRow } from '../components/VersionRow.js';
+import { ConfirmDialog } from '../components/ConfirmDialog.js';
+import { deleteVersion } from '../versionActions.js';
 import { Spinner } from '../components/common.js';
 import { IconCamera, IconSparkle, IconChevron } from '../components/icons.js';
 
@@ -53,7 +55,11 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const [err,      setErr]      = useState<string | null>(null);
   const [pages,    setPages]    = useState<Array<{ id: string; name: string }>>([]);
   const [seen,     setSeen]     = useState<number | null>(null);
-  const [tracked,  setTracked]  = useState<number | null>(null); // null = liste pas encore reçue
+  const [tracked,  setTracked]  = useState<string[] | null>(null); // noms des frames suivies ; null = liste pas encore reçue
+  const [reload,   setReload]   = useState(0);
+  const [toDelete, setToDelete] = useState<Version | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [delErr,   setDelErr]   = useState<string | null>(null);
   // Garde anti-course « le frais gagne » : une réponse VERSION_CACHE (stale) arrivée
   // après le fetch frais ne doit pas écraser l'affichage à jour.
   const freshLoaded = useRef(false);
@@ -75,14 +81,14 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
       })
       .catch(e => setErr((e as Error).message))
       .finally(() => setLoading(false));
-  }, [apiKey, asset.id]);
+  }, [apiKey, asset.id, reload]);
 
   // Cache stale-while-revalidate (timeline instantanée) + nom de la page courante pour l'en-tête.
   useEffect(() => {
     const handler = (e: MessageEvent) => {
       const msg = e.data.pluginMessage as MainToUI;
       if (!msg) return;
-      if (msg.type === 'FRAMES_LIST') { setPages(msg.pages ?? []); setTracked(msg.frames.filter(f => f.tracked).length); return; }
+      if (msg.type === 'FRAMES_LIST') { setPages(msg.pages ?? []); setTracked(msg.frames.filter(f => f.tracked).map(f => f.name)); return; }
       if (msg.type === 'SEEN') { if (msg.assetId === asset.id) { seenAtOpen.set(asset.id, msg.versionNumber); setSeen(msg.versionNumber); } return; }
       if (msg.type !== 'VERSION_CACHE' || msg.assetId !== asset.id || freshLoaded.current) return;
       setVersions(msg.versions);
@@ -105,7 +111,19 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
     setScreen('frameHistory');
   }, [visible]);
 
-  const limitReached = plan === 'free' && versions.length >= 10;
+  const confirmDelete = useCallback(async () => {
+    if (!toDelete) return;
+    setDeleting(true); setDelErr(null);
+    try { await deleteVersion(apiKey, toDelete.id); setToDelete(null); setReload(n => n + 1); }
+    catch (e) { setDelErr((e as Error).message); }
+    finally { setDeleting(false); }
+  }, [apiKey, toDelete]);
+
+  // « Voir dans Figma » : seulement quand la version ne touche qu'une frame (sinon, laquelle ?).
+  const locateOf = (v: Version) => {
+    const t = touchedFrames(v.frames);
+    return t.length === 1 ? () => send({ type: 'SHOW_ON_CANVAS', key: t[0].key }) : undefined;
+  };
 
   return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text">
@@ -129,7 +147,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         <div class="mx-3 mt-3 p-3.5 rounded-dg bg-dg-accent-soft border border-dg-accent-line flex-shrink-0">
           <p class="flex items-center gap-1.5 text-[13px] font-semibold"><span class="text-dg-accent-text"><IconSparkle size={14} /></span> Ton design a maintenant une mémoire</p>
           <p class="text-[12px] text-dg-text-2 mt-1 leading-snug">
-            Coche les frames à suivre, puis capture un checkpoint. À chaque capture, l'IA résume ce qui a changé.
+            Coche les frames à suivre, puis capture. À chaque version, l'IA résume ce qui a changé.
           </p>
         </div>
       )}
@@ -143,24 +161,23 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
             : (
               <div class="relative px-3 py-2">
                 <div class="absolute left-[15.5px] top-0 bottom-0 w-px bg-dg-border" />
-                {[...visible].reverse().map(v => <VersionRow key={v.id} v={v} onClick={() => openDiff(v)} />)}
+                {[...visible].reverse().map(v => <VersionRow key={v.id} v={v} onClick={() => openDiff(v)}
+                  actions={{ onDiff: () => openDiff(v), onLocate: locateOf(v), onDelete: () => { setDelErr(null); setToDelete(v); } }} />)}
               </div>
             )}
       </div>
 
       <div class="p-3 border-t border-dg-border flex flex-col gap-2 flex-shrink-0">
-        {limitReached && (
-          <p class="text-[12px] text-dg-warning text-center">
-            Limite Free atteinte (10 checkpoints). <button class="underline font-semibold" onClick={onUpgrade}>Passer à Pro</button>
-          </p>
-        )}
-        {tracked === 0 && !limitReached && (
+        {tracked?.length === 0 && (
           <p class="text-[12px] text-dg-text-2 text-center">Coche au moins une frame à suivre pour capturer.</p>
         )}
-        <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={limitReached || tracked === 0}>
-          <IconCamera /> Capturer un checkpoint
+        <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}>
+          <IconCamera /> <span class="truncate">{captureLabel(tracked ?? [])}</span>
         </button>
       </div>
+
+      {toDelete && <ConfirmDialog text={deleteConfirmText(visible, toDelete)} confirm="Supprimer" busy={deleting} error={delErr}
+        onConfirm={confirmDelete} onCancel={() => setToDelete(null)} />}
     </div>
   );
 }

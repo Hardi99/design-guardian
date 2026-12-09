@@ -57,7 +57,7 @@ type Named = { name: string };
 const list = (f: Named[]) => f.slice(0, 3).map(x => x.name).join(', ') + (f.length > 3 ? ` + ${f.length - 3} autres` : '');
 
 export function firstCheckpointNote(frames: Named[]): string {
-  return `Premier checkpoint · ${frames.length} frame${frames.length > 1 ? 's suivies' : ' suivie'} : ${list(frames)}`;
+  return `Première version · ${frames.length} frame${frames.length > 1 ? 's suivies' : ' suivie'} : ${list(frames)}`;
 }
 
 // Une frame sortie du suivi (décochée, coupée, supprimée) disparaît des diffs suivants : sans

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -105,5 +105,28 @@ describe('sinceLastVisit — « Depuis ta dernière visite »', () => {
     const s = sinceLastVisit(versions, 1)!;
     expect([s.from.id, s.to.id, s.count]).toEqual(['v1', 'v4', 3]);
     expect(s.frames).toEqual([{ key: 'A', name: 'A', author: 'Léa' }, { key: 'B', name: 'B', author: 'Sam' }]);
+  });
+});
+
+describe('captureLabel — bouton de capture', () => {
+  it('dit ce qui sera capturé', () => {
+    expect(captureLabel([])).toBe('Capturer');
+    expect(captureLabel(['Test02'])).toBe('Capturer Test02');
+    expect(captureLabel(['A', 'B', 'C'])).toBe('Capturer 3 frames');
+  });
+});
+
+describe('deleteConfirmText — confirmation de suppression', () => {
+  const n = (k: number) => ({ id: `v${k}`, version_number: k, parent_id: k > 1 ? `v${k - 1}` : null });
+  const chain = [n(7), n(8), n(9)];
+  it('version du milieu : dit à quoi la suivante sera comparée', () => {
+    expect(deleteConfirmText(chain, chain[1])).toBe('Supprimer la version 8 ? Son diff, son résumé et sa copie d’historique seront effacés. La v9 sera comparée à la v7. Ton design dans Figma ne change pas.');
+  });
+  it('dernière version : pas de phrase sur la suivante', () => {
+    expect(deleteConfirmText(chain, chain[2])).toBe('Supprimer la version 9 ? Son diff, son résumé et sa copie d’historique seront effacés. Ton design dans Figma ne change pas.');
+  });
+  it('première version : la suivante devient la première', () => {
+    const c = [{ id: 'v1', version_number: 1, parent_id: null }, { id: 'v2', version_number: 2, parent_id: 'v1' }];
+    expect(deleteConfirmText(c, c[0])).toContain('La v2 devient la première version.');
   });
 });

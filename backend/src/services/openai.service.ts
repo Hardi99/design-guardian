@@ -44,7 +44,7 @@ export class OpenAIService {
   private buildPrompt(delta: DeltaJSON, authorName: string): string {
     const ranked = rankDelta(delta);
     const lines: string[] = [
-      `Auteur du checkpoint : ${authorName}`,
+      `Auteur de la version : ${authorName}`,
       `Total changements : ${delta.totalChanges}`,
       '',
     ];

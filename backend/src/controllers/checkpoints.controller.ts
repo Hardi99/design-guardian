@@ -1,9 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { getSupabaseClient, getSupabaseStorage } from '../config/supabase.js';
-import { netDelta } from '../services/net-delta.service.js';
-import { firstCheckpointNote, scopeNote } from '../services/scope.service.js';
-import { enrichDeltaGeometry } from '../services/geometry.service.js';
+import { analyzeSnapshot, deleteVersion, type DeletedVersion } from '../services/version-delete.service.js';
 import { pluginMiddleware } from '../middleware/plugin.middleware.js';
 import { checkpointsCreatedTotal } from '../services/metrics.service.js';
 import { generateAndStoreSummary } from '../services/checkpoint-ai.service.js';
@@ -29,16 +27,7 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
     .from('assets').select('id, project_id, name').eq('id', body.asset_id).eq('project_id', projectId).single();
   if (assetError || !asset) return c.json<ErrorResponse>({ error: 'Asset not found' }, 404);
 
-  // 2a. Limite plan free : 10 checkpoints / asset (toutes branches).
-  if (c.get('plan') === 'free') {
-    const { count } = await supabase
-      .from('versions').select('id', { count: 'exact', head: true }).eq('asset_id', body.asset_id);
-    if ((count ?? 0) >= 10) {
-      return c.json<ErrorResponse>({ error: 'Free plan limit reached (10 checkpoints). Upgrade to continue.' }, 403);
-    }
-  }
-
-  // 2b. Cohérence de nœud (dg_id stable vs id Figma volatil après restore-par-clone).
+  // 2. Cohérence de nœud (dg_id stable vs id Figma volatil après restore-par-clone).
   if (body.figma_node_id) {
     const { data: prevOnBranch } = await supabase
       .from('versions').select('figma_node_id, storage_path')
@@ -69,22 +58,11 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
     author: body.author,
     computeMeta: async (prev) => {
       pendingDelta = null; // reset par tentative : sur retry 23505, seul le dernier slot fait foi
-      const snap = body.snapshot_json as FigmaSnapshot;
-      if (!prev?.storage_path) {
-        // v1 d'une page : pas de diff, mais le résumé des frames (toutes « initial ») — sans
-        // lui, l'historique d'une frame ne connaîtrait pas son point de départ.
-        if (snap.root.type !== 'PAGE') return { analysisJson: null, aiSummary: null };
-        const base: DeltaJSON = {
-          modified: [], added: [], removed: [], totalChanges: 0,
-          metadata: { v1CapturedAt: snap.capturedAt, v2CapturedAt: snap.capturedAt, epsilon: 0.01, processingTimeMs: 0 },
-        };
-        return { analysisJson: enrichDeltaGeometry(base, snap, null), aiSummary: firstCheckpointNote(snap.root.children ?? []) };
-      }
-      const prevSnapshot = await downloadSnapshot(storage, prev.storage_path);
-      if (!prevSnapshot) return { analysisJson: null, aiSummary: null };
-      const delta = netDelta(prevSnapshot, body.snapshot_json as FigmaSnapshot);
-      if (delta.totalChanges > 0) { pendingDelta = delta; return { analysisJson: delta, aiSummary: null }; }
-      return { analysisJson: delta, aiSummary: scopeNote(delta) ?? 'Aucune modification détectée.' };
+      const prevSnapshot = prev?.storage_path ? await downloadSnapshot(storage, prev.storage_path) : null;
+      if (prev?.storage_path && !prevSnapshot) return { analysisJson: null, aiSummary: null };
+      const a = analyzeSnapshot(prevSnapshot, body.snapshot_json as FigmaSnapshot);
+      pendingDelta = a.needsAi;
+      return { analysisJson: a.analysisJson, aiSummary: a.aiSummary };
     },
   });
 
@@ -137,6 +115,35 @@ checkpointsRouter.get('/:id', pluginMiddleware, async (c) => {
 
   if (error || !data) return c.json<ErrorResponse>({ error: 'Checkpoint not found' }, 404);
   return c.json({ version: data });
+});
+
+// DELETE /api/checkpoints/:id — supprime une version (Gold comprise). La suivante est comparée
+// à la précédente : la réponse liste ses frames à rendre (le plugin les rend depuis ses copies).
+checkpointsRouter.delete('/:id', pluginMiddleware, async (c) => {
+  const db = getSupabaseClient();
+  const { data, error } = await db
+    .from('versions')
+    .select('id, asset_id, branch_name, parent_id, version_number, storage_path, assets!inner(project_id, name)')
+    .eq('id', c.req.param('id'))
+    .eq('assets.project_id', c.get('projectId'))
+    .single();
+  if (error || !data) return c.json<ErrorResponse>({ error: 'Version not found' }, 404);
+
+  const { assets, ...version } = data as unknown as DeletedVersion & { assets: { name: string | null } };
+  let result: Awaited<ReturnType<typeof deleteVersion>>;
+  try { result = await deleteVersion(db, getSupabaseStorage(), version); }
+  catch (e) { return c.json<ErrorResponse>({ error: (e as Error).message }, 500); }
+
+  // Résumé IA des versions dont le diff a changé (arrière-plan, comme à la capture).
+  for (const child of result.children) {
+    if (!child.needsAi) continue;
+    const { data: v } = await db.from('versions').select('version_number, author_name').eq('id', child.versionId).single();
+    void generateAndStoreSummary({
+      versionId: child.versionId, delta: child.needsAi, authorName: v?.author_name ?? 'Anonyme',
+      branchName: version.branch_name, versionNumber: v?.version_number ?? 0, projectName: assets?.name ?? 'Design Guardian',
+    });
+  }
+  return c.json({ rerender: result.children.map(ch => ({ version_id: ch.versionId, frames: ch.renderFrames })) });
 });
 
 // POST /api/checkpoints/:id/render — upload différé du rendu (option A). Le nouveau plugin

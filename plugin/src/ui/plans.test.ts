@@ -7,8 +7,9 @@ describe('Offre Free / Pro affichée dans le plugin', () => {
     expect(pro.features.filter(f => free.features.includes(f))).toEqual([]);
   });
 
-  it('seul vrai avantage Pro côté serveur : les checkpoints illimités', () => {
-    expect(PLANS[1].features).toContain('Checkpoints illimités');
+  it('plus de limite en Free : versions illimitées, et Pro ne promet rien que le serveur ne donne', () => {
+    expect(PLANS[0].features).toContain('Versions illimitées');
+    expect(PLANS[1].features.join(' ')).not.toMatch(/illimit/i);
   });
 
   it("« S'abonner » passe par la redirection backend vers la page tarifs", () => {
