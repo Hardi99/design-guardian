@@ -29,9 +29,12 @@ describe('historyEntries', () => {
     expect(historyEntries([v1, old], null).map(shape)).toEqual(['#2', '#1']);
   });
 
-  it('changement + frame sortie : itération puis repère', () => {
+  // Ne plus suivre est un réglage (noté sur la frame), jamais un repère de l'historique.
+  it('changement + frame retirée du suivi : l’itération seule ; frame supprimée : repère', () => {
     const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }] });
-    expect(historyEntries([v1, v5], null).map(shape)).toEqual(['#5', 'Retirée du suivi : Brouillon (#5)', '#1']);
+    expect(historyEntries([v1, v5], null).map(shape)).toEqual(['#5', '#1']);
+    const v6 = v(6, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon', deleted: true }] });
+    expect(historyEntries([v1, v6], null).map(shape)).toEqual(['#6', 'Supprimée de la page : Brouillon (#6)', '#1']);
   });
 
   it('plusieurs frames entrées : un seul repère au pluriel', () => {
@@ -39,9 +42,9 @@ describe('historyEntries', () => {
     expect(historyEntries([v1, v2b], null).map(shape)).toEqual(['Ajoutées au suivi : A, B (#2)', '#1']);
   });
 
-  it('filtre : la frame sortie du suivi garde son repère (par id)', () => {
-    const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }] });
-    expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'id-Brouillon' }).map(shape)).toEqual(['Retirée du suivi : Brouillon (#5)']);
+  it('filtre : la frame supprimée garde son repère (par id)', () => {
+    const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon', deleted: true }] });
+    expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'id-Brouillon' }).map(shape)).toEqual(['Supprimée de la page : Brouillon (#5)']);
   });
 
   it('entrée, sortie et suppression dans la même capture : UNE seule ligne de repère', () => {
@@ -49,7 +52,7 @@ describe('historyEntries', () => {
       scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }, { id: 'id-Vieux', name: 'Vieux', deleted: true }],
     });
     expect(historyEntries([v1, v6], null).map(shape))
-      .toEqual(['Ajoutée au suivi : Profil · Retirée du suivi : Brouillon · Supprimée de la page : Vieux (#6)', '#1']);
+      .toEqual(['Ajoutée au suivi : Profil · Supprimée de la page : Vieux (#6)', '#1']);
   });
 
   it('filtre : seules les itérations de la frame, numéros de page inchangés', () => {

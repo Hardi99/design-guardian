@@ -28,10 +28,9 @@ function markers(v: Version, f: FrameFilter | null): HistoryEntry[] {
   if (isFirst(v)) return [];
   const inF = (v.frames ?? []).filter(x => x.status === 'initial' && (!f || x.key === f.key));
   const outF = (v.scope_out ?? []).filter(x => !f || x.id === f.id);
-  // Une seule ligne par capture : décochée (encore sur la page) ≠ supprimée de la page.
+  // Une seule ligne par capture. Ne plus suivre est un réglage (noté sur la frame) : jamais un repère.
   const text = [
     part(inF, 'Ajoutée', 'Ajoutées', 'au suivi'),
-    part(outF.filter(x => !x.deleted), 'Retirée', 'Retirées', 'du suivi'),
     part(outF.filter(x => x.deleted), 'Supprimée', 'Supprimées', 'de la page'),
   ].filter(Boolean).join(' · ');
   return text ? [{ kind: 'marker', version: v, text }] : [];
