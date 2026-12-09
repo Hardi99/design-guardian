@@ -29,6 +29,19 @@ export function analyzeSnapshot(prev: FigmaSnapshot | null, snap: FigmaSnapshot)
   return { analysisJson: delta, aiSummary: scopeNote(delta) ?? 'Aucune modification détectée.', needsAi: null };
 }
 
+/** Capture où rien n'a bougé : ni le design ni le suivi des frames (jamais la 1re). */
+export function isEmptyCapture(prev: FigmaSnapshot | null, a: Analysis): boolean {
+  const d = a.analysisJson;
+  return !!prev && !!d && d.totalChanges === 0 && !d.scopeIn?.length && !d.scopeOut?.length;
+}
+
+/** Méta d'une capture, ou `skip` si elle est vide et que le client demande de ne pas l'enregistrer
+ *  (`skip_unchanged` : le plugin publié ne l'envoie pas et garde l'ancien comportement). */
+export function captureMeta(prev: FigmaSnapshot | null, snap: FigmaSnapshot, skipUnchanged: boolean): Analysis | { skip: true } {
+  const a = analyzeSnapshot(prev, snap);
+  return skipUnchanged && isEmptyCapture(prev, a) ? { skip: true } : a;
+}
+
 /** Fichiers Storage d'une version : son snapshot `vN.json` et ses rendus `vN_render*` (pas ceux de v1N). */
 export function versionFiles(names: string[], n: number): string[] {
   return names.filter(f => f === `v${n}.json` || f.startsWith(`v${n}_render`));

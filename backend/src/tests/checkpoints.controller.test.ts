@@ -4,7 +4,8 @@ import { describe, it, expect, vi } from 'vitest';
  * POST /api/checkpoints — plus de limite de versions en Free (arbitrage 2026-12-09) ;
  * DELETE /api/checkpoints/:id — suppression d'une version du projet, refusée hors projet.
  */
-const { deleteVersion, versionRow } = vi.hoisted(() => ({
+const { deleteVersion, versionRow, atomic } = vi.hoisted(() => ({
+  atomic: { skip: false, lastInput: null as Record<string, unknown> | null },
   deleteVersion: vi.fn(async () => ({ children: [{ versionId: 'v3', renderFrames: [{ key: 'A', id: '1:1' }], needsAi: null }] })),
   versionRow: { current: null as Record<string, unknown> | null },
 }));
@@ -28,7 +29,12 @@ vi.mock('../config/supabase.js', () => {
 
 vi.mock('../services/versioning.service.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../services/versioning.service.js')>(),
-  createVersionAtomic: async () => ({ ok: true, version: { id: 'v11', version_number: 11, ai_summary: null }, prev: null, analysisJson: null }),
+  createVersionAtomic: async (_db: unknown, _st: unknown, input: Record<string, unknown>) => {
+    atomic.lastInput = input;
+    return atomic.skip
+      ? { ok: true, skipped: true, prev: { id: 'v4', version_number: 4, storage_path: 'x/v4.json' } }
+      : { ok: true, version: { id: 'v11', version_number: 11, ai_summary: null }, prev: null, analysisJson: null };
+  },
 }));
 
 vi.mock('../services/version-delete.service.js', async (importOriginal) => ({
@@ -51,6 +57,19 @@ describe('POST /api/checkpoints — plan Free', () => {
       body: JSON.stringify({ asset_id: '00000000-0000-0000-0000-000000000000', branch_name: 'main', snapshot_json: snapshot, author: { figma_id: 'f', name: 'A' } }),
     });
     expect(res.status).toBe(201);
+  });
+});
+
+describe('POST /api/checkpoints — capture sans changement', () => {
+  it('rien n’a changé : 200 { unchanged, since } et aucune itération', async () => {
+    atomic.skip = true;
+    const res = await createApp().request('/api/checkpoints', {
+      method: 'POST', headers,
+      body: JSON.stringify({ asset_id: '00000000-0000-0000-0000-000000000000', branch_name: 'main', snapshot_json: snapshot, author: { figma_id: 'f', name: 'A' }, skip_unchanged: true }),
+    });
+    atomic.skip = false;
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ unchanged: true, since: 4 });
   });
 });
 

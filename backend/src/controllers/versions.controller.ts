@@ -337,6 +337,7 @@ versionsRouter.post('/versions/:id/restore', pluginMiddleware, zValidator('json'
   });
 
   if (!result.ok) return c.json<ErrorResponse>({ error: result.error }, result.status);
+  if (result.skipped) return c.json<ErrorResponse>({ error: 'Restore produced no version' }, 500); // computeMeta ne saute jamais ici
   const { version } = result;
 
   // Copier le render pixel-perfect de la source si présent (best-effort) — blob binaire,

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { analyzeSnapshot, versionFiles, deleteVersion } from '../services/version-delete.service.js';
+import { analyzeSnapshot, versionFiles, deleteVersion, isEmptyCapture, captureMeta } from '../services/version-delete.service.js';
 import type { FigmaSnapshot } from '../types/figma.js';
 
 const frame = (id: string, dg: string, fill = 1) => ({
@@ -31,6 +31,38 @@ describe('analyzeSnapshot', () => {
     expect(a.analysisJson?.totalChanges).toBeGreaterThan(0);
     expect(a.aiSummary).toBeNull();
     expect(a.needsAi).not.toBeNull();
+  });
+});
+
+describe('isEmptyCapture', () => {
+  const same = page(frame('1:1', 'A'));
+  it('sans version précédente : jamais vide (1re itération)', () => {
+    expect(isEmptyCapture(null, analyzeSnapshot(null, same))).toBe(false);
+  });
+  it('rien n’a changé et le suivi est le même : vide', () => {
+    expect(isEmptyCapture(same, analyzeSnapshot(same, same))).toBe(true);
+  });
+  it('une frame entre dans le suivi : pas vide (repère)', () => {
+    const next = page(frame('1:1', 'A'), frame('2:2', 'B'));
+    expect(isEmptyCapture(same, analyzeSnapshot(same, next))).toBe(false);
+  });
+  it('une frame sort du suivi : pas vide (repère)', () => {
+    const prev = page(frame('1:1', 'A'), frame('2:2', 'B'));
+    expect(isEmptyCapture(prev, analyzeSnapshot(prev, same))).toBe(false);
+  });
+  it('le design a changé : pas vide', () => {
+    expect(isEmptyCapture(same, analyzeSnapshot(same, page(frame('1:1', 'A', 0))))).toBe(false);
+  });
+});
+
+describe('captureMeta', () => {
+  const same = page(frame('1:1', 'A'));
+  it('capture vide demandée sans enregistrement : skip', () => {
+    expect(captureMeta(same, same, true)).toEqual({ skip: true });
+  });
+  it('plugin publié (sans skip_unchanged) : la capture vide est enregistrée comme avant', () => {
+    const m = captureMeta(same, same, false);
+    expect('skip' in m).toBe(false);
   });
 });
 
