@@ -8,7 +8,7 @@ describe('Offre Free / Pro affichée dans le plugin', () => {
   });
 
   it('plus de limite en Free : versions illimitées, et Pro ne promet rien que le serveur ne donne', () => {
-    expect(PLANS[0].features).toContain('Versions illimitées');
+    expect(PLANS[0].features).toContain('Itérations illimitées');
     expect(PLANS[1].features.join(' ')).not.toMatch(/illimit/i);
   });
 

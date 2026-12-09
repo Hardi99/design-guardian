@@ -67,11 +67,11 @@ describe('pageOptions — libellés du sélecteur de page', () => {
   it('nombre de versions pour les pages qui ont un historique, rien pour les autres', () => {
     const assets = [{ ...a('h1', '0:1'), version_count: 3 }, { ...a('h2', '0:1'), version_count: 1 }, { ...a('vide', null), version_count: 0 }];
     expect(pageOptions([{ id: '0:1', name: 'Accueil' }, { id: '5:0', name: 'Panier' }], assets)).toEqual([
-      { id: '0:1', label: 'Accueil · 4 versions' },
+      { id: '0:1', label: 'Accueil · 4 itérations' },
       { id: '5:0', label: 'Panier' },
     ]);
   });
   it('accorde au singulier', () => {
-    expect(pageOptions([{ id: '0:1', name: 'A' }], [{ ...a('h', '0:1'), version_count: 1 }])[0].label).toBe('A · 1 version');
+    expect(pageOptions([{ id: '0:1', name: 'A' }], [{ ...a('h', '0:1'), version_count: 1 }])[0].label).toBe('A · 1 itération');
   });
 });

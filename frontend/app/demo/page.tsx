@@ -7,18 +7,18 @@ const PLUGIN_URL = 'https://www.figma.com/community/plugin/1621623685015334277';
 const steps = [
   {
     icon: Camera,
-    title: 'Checkpoint',
-    body: "Capturez l'état exact d'une frame en un clic. Design Guardian enregistre les propriétés géométriques natives (positions, tailles, couleurs, contours, typo) — au pixel près.",
+    title: 'Capturer',
+    body: "Capturez l'état exact de vos frames en un clic : chaque capture où le design change devient une itération. Design Guardian enregistre les propriétés géométriques natives (positions, tailles, couleurs, contours, typo) — au pixel près.",
   },
   {
     icon: GitCompare,
-    title: 'Diff géométrique 0,01px',
-    body: 'Comparez deux versions propriété par propriété, avec attribution par élément (qui a changé quoi). On montre ce qui a été touché à la main, pas les conséquences dérivées.',
+    title: 'Comparer au 0,01 px',
+    body: 'Comparez deux itérations propriété par propriété, avec attribution par élément (qui a changé quoi). On montre ce qui a été touché à la main, pas les conséquences dérivées.',
   },
   {
     icon: RotateCcw,
-    title: 'Restore + Gold',
-    body: "Restaurez une version antérieure à l'identique, et validez vos assets avec le statut Gold avant livraison — le tout sans quitter Figma.",
+    title: 'Restaurer + Validée',
+    body: "Restaurez une itération antérieure à l'identique, et marquez validées celles qui partent en livraison — le tout sans quitter Figma.",
   },
 ];
 
@@ -41,7 +41,7 @@ export default function DemoPage() {
               <span className="text-gradient">Design Guardian, dans Figma</span>
             </h1>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              Le versioning géométrique au pixel près est un plugin Figma — le diff
+              Le versioning géométrique au pixel près est un plugin Figma — la comparaison
               dépend de l&apos;API Figma et fonctionne donc directement dans l&apos;outil.
               Voici le flux, en trois temps.
             </p>

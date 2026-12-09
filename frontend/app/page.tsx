@@ -90,7 +90,7 @@ export default function Home() {
                   <GitCompare className="h-6 w-6 text-primary" />
                 </div>
                 <h3 className="font-display text-xl font-semibold mb-2">
-                  Diff Géométrique
+                  Comparaison au 0,01 px
                 </h3>
                 <p className="text-muted-foreground">
                   Analyse mathématique des courbes de Bézier, coordonnées et

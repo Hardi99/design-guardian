@@ -57,11 +57,12 @@ export interface CreateVersionInput {
   renderKind?: 'svg' | 'png';
   figmaNodeId?: string | null;
   author: { figma_id: string; name: string; avatar_url?: string };
-  computeMeta: (prev: PrevVersion | null) => Promise<{ analysisJson: DeltaJSON | null; aiSummary: string | null }>;
+  computeMeta: (prev: PrevVersion | null) => Promise<{ analysisJson: DeltaJSON | null; aiSummary: string | null } | { skip: true }>;
 }
 
 export type CreateVersionResult =
-  | { ok: true; version: Version; prev: PrevVersion | null; analysisJson: DeltaJSON | null }
+  | { ok: true; version: Version; prev: PrevVersion | null; analysisJson: DeltaJSON | null; skipped?: undefined }
+  | { ok: true; skipped: true; prev: PrevVersion }
   | { ok: false; status: 404 | 409 | 500; error: string };
 
 const MAX_ATTEMPTS = 5;
@@ -100,6 +101,10 @@ export async function createVersionAtomic(
     const renderPath = renderPathFor(path, kind);
     try {
       const meta = await input.computeMeta(prevTyped);
+      if ('skip' in meta) { // capture vide : rien à garder
+        await storage.from(SNAPSHOTS_BUCKET).remove([path, renderPath]);
+        return { ok: true, skipped: true, prev: prevTyped as PrevVersion };
+      }
 
       // Repli rétrocompatible : les anciens clients envoient encore le rendu dans le POST.
       // Le nouveau chemin le pousse via POST /checkpoints/:id/render (hors flux critique).

@@ -147,6 +147,8 @@ export const createCheckpointSchema = z.object({
   render_svg_b64: z.string().optional(),
   render_kind: z.enum(['svg', 'png']).optional(),
   notify_email: z.string().email().optional(),
+  // Le plugin récent demande de ne pas enregistrer une capture où rien n'a changé.
+  skip_unchanged: z.boolean().optional(),
   author: z.object({
     figma_id: z.string(),
     name: z.string(),

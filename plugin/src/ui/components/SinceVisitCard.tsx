@@ -25,13 +25,13 @@ export function SinceVisitCard({ since, apiKey, onOpen }: { since: SinceVisit; a
   return (
     <button onClick={onOpen}
       class="group mx-3 mt-3 p-3.5 text-left rounded-dg bg-dg-accent-soft border border-dg-accent-line hover:border-dg-accent transition-colors flex-shrink-0"
-      aria-label={`Depuis ta dernière visite : ${since.count} nouvelles versions${summary ? ` — ${summary}` : ''}`}>
+      aria-label={`Depuis ta dernière visite : ${since.count} nouvelles itérations${summary ? ` — ${summary}` : ''}`}>
       <p class="flex items-center gap-1.5 text-[11px] font-semibold text-dg-accent-text">
         <IconSparkle /> Depuis ta dernière visite
-        <span class="ml-auto text-dg-text-2 font-normal">v{since.from.version_number} → v{since.to.version_number} · {since.count} versions</span>
+        <span class="ml-auto text-dg-text-2 font-normal">#{since.from.version_number} → #{since.to.version_number}</span>
       </p>
       <p class="text-[13px] leading-snug mt-1.5 line-clamp-3">
-        {summary === undefined ? 'L’IA résume les changements…' : summary ?? 'Résumé indisponible.'}
+        {summary === undefined ? 'Résumé en cours…' : summary ?? 'Résumé indisponible.'}
       </p>
       {since.frames.length > 0 && (
         <ul class="mt-2 text-[11px] text-dg-text-2 space-y-0.5">
@@ -42,7 +42,7 @@ export function SinceVisitCard({ since, apiKey, onOpen }: { since: SinceVisit; a
         </ul>
       )}
       <p class="flex items-center gap-1 text-[11px] text-dg-text-2 mt-2">
-        Voir la dernière version
+        Voir la dernière itération
         <span class="transition-transform group-hover:translate-x-0.5"><IconChevron /></span>
       </p>
     </button>

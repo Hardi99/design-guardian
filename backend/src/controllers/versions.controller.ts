@@ -38,13 +38,13 @@ versionsRouter.get('/tree', pluginMiddleware, async (c) => {
   const { data, error } = await supabase
     .from('versions')
     // frames : extrait JSON du résumé par frame (page-centric), pas le delta entier.
-    .select('id, version_number, branch_name, status, ai_summary, author_name, author_figma_id, author_avatar_url, created_at, parent_id, asset_id, figma_node_id, approved_at, approved_by, frames:analysis_json->frames')
+    .select('id, version_number, branch_name, status, ai_summary, author_name, author_figma_id, author_avatar_url, created_at, parent_id, asset_id, figma_node_id, approved_at, approved_by, frames:analysis_json->frames, total_changes:analysis_json->totalChanges, scope_in:analysis_json->scopeIn, scope_out:analysis_json->scopeOut')
     .eq('asset_id', asset_id)
     .order('created_at', { ascending: true });
 
   if (error) return c.json<ErrorResponse>({ error: 'Failed to fetch versions', details: error.message }, 500);
 
-  const versions = (data ?? []) as Version[];
+  const versions = (data ?? []) as unknown as Version[];
   const branches = [...new Set(versions.map(v => v.branch_name))].sort();
   if (!branches.includes('main')) branches.unshift('main');
 
@@ -337,6 +337,7 @@ versionsRouter.post('/versions/:id/restore', pluginMiddleware, zValidator('json'
   });
 
   if (!result.ok) return c.json<ErrorResponse>({ error: result.error }, result.status);
+  if (result.skipped) return c.json<ErrorResponse>({ error: 'Restore produced no version' }, 500); // computeMeta ne saute jamais ici
   const { version } = result;
 
   // Copier le render pixel-perfect de la source si présent (best-effort) — blob binaire,

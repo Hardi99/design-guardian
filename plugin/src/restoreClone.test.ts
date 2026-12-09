@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  hashSnapshot, latestCopy, pickHistoryClone, framesToPrune, planPageRestore, restoreSummary, stalePending, dropVersion,
+  hashSnapshot, latestCopy, pickHistoryClone, framesToPrune, planPageRestore, restoreSummary, stalePending, captureCopies, dropVersion,
   type HistoryFrameInfo,
 } from './restoreClone.js';
 
@@ -110,5 +110,16 @@ describe('dropVersion — copies après la suppression d’une version', () => {
   });
   it('une copie en attente (aucune version) n’est pas touchée', () => {
     expect(dropVersion([f({ id: 'attente', pending: true })], 'v2')).toEqual({ remove: [], update: [] });
+  });
+});
+
+describe('captureCopies — copies en attente d’UNE capture (rien n’a changé → on les jette)', () => {
+  it('seulement celles de cette capture, jamais celles d’un collègue ni les copies validées', () => {
+    const frames = [
+      f({ id: 'moi', pending: true, pendingId: 'c1' }),
+      f({ id: 'collegue', pending: true, pendingId: 'c2' }),
+      f({ id: 'ok', versionIds: ['v1'] }),
+    ];
+    expect(captureCopies(frames, 'c1')).toEqual(['moi']);
   });
 });

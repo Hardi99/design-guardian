@@ -130,7 +130,7 @@ export default function DashboardPage() {
         </CardHeader>
         <CardContent className="flex items-center justify-between gap-4">
           <p className="text-sm text-muted-foreground">
-            Le versioning se fait dans Figma. Installez le plugin pour capturer vos checkpoints.
+            Le versioning se fait dans Figma. Installez le plugin pour capturer vos itérations.
           </p>
           <Button asChild variant="outline">
             <a href={FIGMA_PLUGIN_URL} target="_blank" rel="noopener noreferrer">

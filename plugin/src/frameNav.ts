@@ -14,7 +14,7 @@ export interface FrameSummary {
 /** Versions où la frame est apparue (initial) ou a changé (modified), en ordre chronologique. */
 export function frameHistory(versions: readonly Version[], key: string): Version[] {
   return versions
-    .filter(v => v.frames?.some(f => f.key === key && f.status !== 'unchanged'))
+    .filter(v => v.frames?.some(f => f.key === key && (f.status === 'modified' || (f.status === 'initial' && v.parent_id === null))))
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
@@ -36,7 +36,7 @@ export function defaultHomeTab(versions: readonly Version[]): 'frames' | 'versio
 
 /** Libellé accessible de la carte « Dernier checkpoint » : le résumé IA est ce que le produit vend. */
 export function summaryCardLabel(v: Pick<Version, 'version_number' | 'ai_summary'>): string {
-  return `Dernier checkpoint, version ${v.version_number}${v.ai_summary ? ` — ${v.ai_summary}` : ''}`;
+  return `Dernière itération, #${v.version_number}${v.ai_summary ? ` — ${v.ai_summary}` : ''}`;
 }
 
 /** Frames touchées à une version (nouvelles ou modifiées) : entrées du diff « toutes versions ». */
@@ -44,13 +44,6 @@ export function touchedFrames(frames: readonly FrameSummary[] | null | undefined
   return (frames ?? []).filter(f => f.status !== 'unchanged');
 }
 
-/**
- * Diff d'UNE frame : « Restore » / « ↩ Checkpoint » réappliqueraient toute la page — la
- * restauration par frame relève de la Phase 4. Permis seulement hors sélection de frame.
- */
-export function restoreAllowedInDiff(frame: { key: string; name: string } | null): boolean {
-  return frame === null;
-}
 
 /**
  * Juste après une capture, les rendus de frame sont encore en cours d'envoi : une réponse sans
@@ -89,8 +82,8 @@ type Link = { id: string; version_number: number; parent_id: string | null };
 export function deleteConfirmText(versions: readonly Link[], v: Link): string {
   const next = versions.find(x => x.parent_id === v.id);
   const prev = versions.find(x => x.id === v.parent_id);
-  const after = !next ? '' : prev ? ` La v${next.version_number} sera comparée à la v${prev.version_number}.` : ` La v${next.version_number} devient la première version.`;
-  return `Supprimer la version ${v.version_number} ? Son diff, son résumé et sa copie d’historique seront effacés.${after} Ton design dans Figma ne change pas.`;
+  const after = !next ? '' : prev ? ` L’itération #${next.version_number} sera comparée à la #${prev.version_number}.` : ` L’itération #${next.version_number} devient la première.`;
+  return `Supprimer l’itération #${v.version_number} ? Sa comparaison, son résumé et sa copie d’historique seront effacés.${after} Ton design dans Figma ne change pas.`;
 }
 
 /** L'image du diff peut-elle encore arriver ? (chargement en cours, ou capture récente dont le
@@ -98,4 +91,25 @@ export function deleteConfirmText(versions: readonly Link[], v: Link): string {
 export const RENDER_GRACE_MS = 2 * 60_000;
 export function renderWaiting(heavyDone: boolean, createdAt: string, now: number): boolean {
   return !heavyDone || now - Date.parse(createdAt) < RENDER_GRACE_MS;
+}
+
+/** Interrupteur « Validée » : validée ↔ non validée (l'ancien statut « Review » compte comme non validé). */
+export function nextValidation(status: Version['status']): Version['status'] {
+  return status === 'approved' ? 'draft' : 'approved';
+}
+
+/** Onglets de l'écran Comparer : frames modifiées (toutes à la 1re itération). */
+export function diffTabs(frames: readonly FrameSummary[] | null | undefined, first: boolean): FrameSummary[] {
+  return (frames ?? []).filter(f => (first ? true : f.status === 'modified'));
+}
+
+/** Onglet ouvert : la frame préférée (frame ou filtre d'où l'on vient) si l'itération la touche, sinon la 1re. */
+export function initialTab(tabs: readonly FrameSummary[], prefer: { key: string } | null): FrameSummary | null {
+  return tabs.find(t => t.key === prefer?.key) ?? tabs[0] ?? null;
+}
+
+/** Réponse de la capture : itération créée, ou rien n'a changé depuis l'itération `since`. */
+export type CaptureOutcome = { kind: 'unchanged'; since: number } | { kind: 'saved'; version: Version };
+export function captureOutcome(res: { unchanged?: boolean; since?: number; version?: Version }): CaptureOutcome {
+  return res.unchanged ? { kind: 'unchanged', since: res.since ?? 0 } : { kind: 'saved', version: res.version! };
 }

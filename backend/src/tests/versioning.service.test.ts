@@ -45,6 +45,25 @@ function dbFirstSuccess() {
   };
 }
 
+describe('createVersionAtomic — capture sans changement', () => {
+  it('computeMeta renvoie skip : rien n’est inséré, le snapshot envoyé est supprimé', async () => {
+    const { storage, bucket } = storageWithSpies();
+    const insert = vi.fn();
+    const prev = { id: 'p', version_number: 4, storage_path: 'x/v4.json' };
+    const db = { from: () => ({
+      select: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: () => ({ maybeSingle: async () => ({ data: prev, error: null }) }) }) }) }) }),
+      insert,
+    }) };
+    const r = await createVersionAtomic(db as never, storage as never, {
+      assetId: 'a', branchName: 'main', snapshot: snap, author: { figma_id: 'f', name: 'A' },
+      computeMeta: async () => ({ skip: true }),
+    });
+    expect(r).toEqual({ ok: true, skipped: true, prev });
+    expect(insert).not.toHaveBeenCalled();
+    expect(bucket.remove).toHaveBeenCalledWith([expect.stringContaining('v5.json'), expect.stringContaining('v5_render')]);
+  });
+});
+
 describe('createVersionAtomic', () => {
   it('stocke le render PNG en blob binaire _render.png avec contentType image/png', async () => {
     const db = dbFirstSuccess();

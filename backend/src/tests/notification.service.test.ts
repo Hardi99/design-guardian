@@ -77,21 +77,22 @@ describe('sendCheckpointNotification', () => {
       branchName: 'feat/x', versionNumber: 4, aiSummary: 'a déplacé le bouton',
     });
     const arg = mockEmailSend.mock.lastCall![0];
-    expect(arg.subject).toBe('[Design Guardian] Nouvelle version — Mon Projet');
+    expect(arg.subject).toBe('[Design Guardian] Nouvelle itération — Mon Projet');
     expect(arg.html).toContain('Alice');
-    expect(arg.html).toContain('v4');
-    expect(arg.html).toContain('feat/x');
+    expect(arg.html).toContain('Nouvelle itération capturée');
+    expect(arg.html).toContain('itération <strong>#4</strong>');
+    expect(arg.html).not.toContain('feat/x'); // branches masquées à l'utilisateur
     expect(arg.html).toContain('a déplacé le bouton');
-    expect(arg.html).toContain('AI Patch Note');
+    expect(arg.html).toContain('Résumé');
   });
 
-  it('omet le bloc AI Patch Note quand aiSummary est null', async () => {
+  it('omet le bloc Résumé quand aiSummary est null', async () => {
     await sendCheckpointNotification({
       to: 'a@b.co', authorName: 'Bob', projectName: 'P',
       branchName: 'main', versionNumber: 1, aiSummary: null,
     });
     const arg = mockEmailSend.mock.lastCall![0];
-    expect(arg.html).not.toContain('AI Patch Note');
+    expect(arg.html).not.toContain('Résumé');
   });
 });
 

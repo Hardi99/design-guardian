@@ -117,7 +117,7 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
                 aria-label={`Historique de ${f.name}`} onClick={() => onOpen(f)}>
                 <span class="flex-1 truncate">{f.name}</span>
                 <span class="text-[11px] text-dg-text-2 whitespace-nowrap">
-                  {stats.versions} v.{stats.lastAt ? ` · ${timeAgo(stats.lastAt)}` : ''}
+                  {stats.versions} itér.{stats.lastAt ? ` · ${timeAgo(stats.lastAt)}` : ''}
                 </span>
                 <span class="text-dg-text-3"><IconChevron /></span>
               </button>

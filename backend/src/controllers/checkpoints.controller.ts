@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { getSupabaseClient, getSupabaseStorage } from '../config/supabase.js';
-import { analyzeSnapshot, deleteVersion, type DeletedVersion } from '../services/version-delete.service.js';
+import { captureMeta, deleteVersion, type DeletedVersion } from '../services/version-delete.service.js';
 import { pluginMiddleware } from '../middleware/plugin.middleware.js';
 import { checkpointsCreatedTotal } from '../services/metrics.service.js';
 import { generateAndStoreSummary } from '../services/checkpoint-ai.service.js';
@@ -60,13 +60,16 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
       pendingDelta = null; // reset par tentative : sur retry 23505, seul le dernier slot fait foi
       const prevSnapshot = prev?.storage_path ? await downloadSnapshot(storage, prev.storage_path) : null;
       if (prev?.storage_path && !prevSnapshot) return { analysisJson: null, aiSummary: null };
-      const a = analyzeSnapshot(prevSnapshot, body.snapshot_json as FigmaSnapshot);
+      const a = captureMeta(prevSnapshot, body.snapshot_json as FigmaSnapshot, body.skip_unchanged === true);
+      if ('skip' in a) return a;
       pendingDelta = a.needsAi;
       return { analysisJson: a.analysisJson, aiSummary: a.aiSummary };
     },
   });
 
   if (!result.ok) return c.json<ErrorResponse>({ error: result.error }, result.status);
+  // Rien n'a changé depuis la dernière itération : aucune ligne créée.
+  if (result.skipped) return c.json({ unchanged: true, since: result.prev.version_number }, 200);
   const { version, analysisJson } = result;
 
   checkpointsCreatedTotal.inc();

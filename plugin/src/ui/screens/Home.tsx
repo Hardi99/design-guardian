@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import type { MainToUI } from '../../types.js';
 import type { Version } from '../../store.js';
 import { useAppStore } from '../../useAppStore.js';
-import { frameHistory, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames } from '../../frameNav.js';
+import { defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames, nextValidation } from '../../frameNav.js';
+import { historyEntries, iterationsOf, activeFilter, latestIteration, type FrameFilter } from '../../history.js';
 import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
 import { pageOptions } from '../historyPick.js';
@@ -12,9 +13,9 @@ import { HomeMenu } from '../components/HomeMenu.js';
 import { SummaryCard } from '../components/SummaryCard.js';
 import { SinceVisitCard } from '../components/SinceVisitCard.js';
 import { FramesPanel } from '../components/FramesPanel.js';
-import { VersionRow } from '../components/VersionRow.js';
+import { VersionRow, MarkerRow } from '../components/VersionRow.js';
 import { ConfirmDialog } from '../components/ConfirmDialog.js';
-import { deleteVersion } from '../versionActions.js';
+import { deleteVersion, setValidated } from '../versionActions.js';
 import { Spinner } from '../components/common.js';
 import { IconCamera, IconSparkle, IconChevron } from '../components/icons.js';
 
@@ -23,14 +24,24 @@ function PageSelect({ pages }: { pages: Array<{ id: string; name: string }> }) {
   const assets = useAppStore(s => s.assets);
   if (pages.length < 2) return <>{pages[0]?.name ?? session.pageName}</>;
   return (
-    <label class="relative flex items-center gap-1 max-w-full hover:text-dg-accent-text transition-colors">
+    <label class="relative inline-flex items-center max-w-full hover:text-dg-accent-text focus-within:text-dg-accent-text transition-colors">
       <span class="sr-only">Page</span>
-      <select class="appearance-none bg-transparent truncate pr-4 cursor-pointer font-semibold"
+      <select class="appearance-none bg-transparent truncate w-full pr-4 cursor-pointer font-semibold focus-visible:outline-none"
         value={session.pageId} onChange={e => send({ type: 'GO_TO_PAGE', pageId: (e.target as HTMLSelectElement).value })}>
-        {pageOptions(pages, assets).map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+        {pageOptions(pages, assets).map(o => <option class="text-center" key={o.id} value={o.id}>{o.label}</option>)}
       </select>
       <span class="absolute right-0 pointer-events-none rotate-90"><IconChevron /></span>
     </label>
+  );
+}
+
+// Puce de filtre de l'onglet « Toutes les versions ».
+function FilterChip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button aria-pressed={on} onClick={onClick}
+      class={`chip flex-shrink-0 whitespace-nowrap text-[11px] px-2.5 py-0.5 border transition-colors max-w-[140px] truncate ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
+      {label}
+    </button>
   );
 }
 
@@ -47,6 +58,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const setDiffVersion = useAppStore(s => s.setDiffVersion);
   const setSiblings    = useAppStore(s => s.setSiblings);
   const setFrame       = useAppStore(s => s.setFrame);
+  const filter         = useAppStore(s => s.filter);
+  const setFilter      = useAppStore(s => s.setFilter);
+  const setTimeline    = useAppStore(s => s.setTimeline);
 
   const [versions, setVersions] = useState<Version[]>([]);
   // Onglet choisi par l'utilisateur ; tant qu'il n'a rien choisi, défaut selon l'historique.
@@ -56,6 +70,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const [pages,    setPages]    = useState<Array<{ id: string; name: string }>>([]);
   const [seen,     setSeen]     = useState<number | null>(null);
   const [tracked,  setTracked]  = useState<string[] | null>(null); // noms des frames suivies ; null = liste pas encore reçue
+  const [chips,    setChips]    = useState<FrameEntry[]>([]);      // frames suivies, ordre du panneau Calques (puces de filtre)
   const [reload,   setReload]   = useState(0);
   const [toDelete, setToDelete] = useState<Version | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -88,7 +103,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
     const handler = (e: MessageEvent) => {
       const msg = e.data.pluginMessage as MainToUI;
       if (!msg) return;
-      if (msg.type === 'FRAMES_LIST') { setPages(msg.pages ?? []); setTracked(msg.frames.filter(f => f.tracked).map(f => f.name)); return; }
+      if (msg.type === 'FRAMES_LIST') { setPages(msg.pages ?? []); setTracked(msg.frames.filter(f => f.tracked).map(f => f.name)); setChips(msg.frames.filter(f => f.tracked)); return; }
       if (msg.type === 'SEEN') { if (msg.assetId === asset.id) { seenAtOpen.set(asset.id, msg.versionNumber); setSeen(msg.versionNumber); } return; }
       if (msg.type !== 'VERSION_CACHE' || msg.assetId !== asset.id || freshLoaded.current) return;
       setVersions(msg.versions);
@@ -99,17 +114,25 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   }, [asset.id]);
 
   const visible = versions.filter(v => v.branch_name === branch);
-  const latest  = visible.length > 0 ? visible[visible.length - 1] : null;
+  // Filtre sans puce visible (frame plus suivie, ou moins de 2 frames suivies) : ignoré.
+  const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key));
+  const latest  = latestIteration(visible);
   const tab     = tabChoice ?? defaultHomeTab(visible);
   const since   = sinceLastVisit(visible, seen);
 
-  const openDiff = useCallback((v: Version) => { setFrame(null); setSiblings(visible); setDiffVersion(v); setScreen('diff'); }, [visible]);
-  // Page-centric : clic sur une frame → son historique (versions où elle est apparue ou a changé).
+  // Depuis la liste : ◀▶ suit le filtre. Depuis une carte résumé : toutes les itérations (la carte ignore le filtre).
+  const openDiff = useCallback((v: Version, scope: FrameFilter | null = active) => { setFrame(null); setSiblings(iterationsOf(visible, scope)); setDiffVersion(v); setScreen('diff'); }, [visible, active]);
+  // Onglet Frames : clic sur une frame → son historique (itérations où elle est apparue ou a changé, et ses repères).
   const openFrame = useCallback((f: FrameEntry) => {
-    setFrame({ key: f.key, name: f.name });
-    setSiblings(frameHistory(visible, f.key));
+    setFrame({ key: f.key, id: f.id, name: f.name });
+    setTimeline(visible);
+    setSiblings(iterationsOf(visible, f));
     setScreen('frameHistory');
   }, [visible]);
+  const validate = useCallback(async (v: Version) => {
+    try { await setValidated(apiKey, v.id, nextValidation(v.status)); setReload(n => n + 1); }
+    catch (e) { setErr((e as Error).message); }
+  }, [apiKey]);
 
   const confirmDelete = useCallback(async () => {
     if (!toDelete) return;
@@ -131,8 +154,8 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         right={<><PlanBadge plan={plan} onUpgrade={onUpgrade} /><HomeMenu /></>} />
 
       {since
-        ? <SinceVisitCard since={since} apiKey={apiKey} onOpen={() => openDiff(since.to)} />
-        : latest && <SummaryCard version={latest} onOpen={() => openDiff(latest)} />}
+        ? <SinceVisitCard since={since} apiKey={apiKey} onOpen={() => openDiff(since.to, null)} />
+        : latest && <SummaryCard version={latest} onOpen={() => openDiff(latest, null)} />}
 
       {visible.length > 0 ? (
         <div role="tablist" aria-label="Affichage" class="mx-3 mt-3 p-0.5 flex gap-0.5 rounded-full bg-dg-raised border border-dg-border flex-shrink-0">
@@ -147,7 +170,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         <div class="mx-3 mt-3 p-3.5 rounded-dg bg-dg-accent-soft border border-dg-accent-line flex-shrink-0">
           <p class="flex items-center gap-1.5 text-[13px] font-semibold"><span class="text-dg-accent-text"><IconSparkle size={14} /></span> Ton design a maintenant une mémoire</p>
           <p class="text-[12px] text-dg-text-2 mt-1 leading-snug">
-            Coche les frames à suivre, puis capture. À chaque version, l'IA résume ce qui a changé.
+            Choisis les frames à suivre, puis capture. Chaque capture où le design change devient une itération.
           </p>
         </div>
       )}
@@ -159,11 +182,23 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
           : loading
             ? <Spinner />
             : (
-              <div class="relative px-3 py-2">
-                <div class="absolute left-[15.5px] top-0 bottom-0 w-px bg-dg-border" />
-                {[...visible].reverse().map(v => <VersionRow key={v.id} v={v} onClick={() => openDiff(v)}
-                  actions={{ onDiff: () => openDiff(v), onLocate: locateOf(v), onDelete: () => { setDelErr(null); setToDelete(v); } }} />)}
-              </div>
+              <>
+                {chips.length > 1 && (
+                  <div class="flex gap-1 px-3 pt-3 overflow-x-auto" role="group" aria-label="Filtrer par frame">
+                    <FilterChip on={!active} label="Toutes" onClick={() => setFilter(null)} />
+                    {chips.map(f => <FilterChip key={f.key} on={active?.key === f.key} label={f.name}
+                      onClick={() => setFilter({ key: f.key, id: f.id, name: f.name })} />)}
+                  </div>
+                )}
+                <div class="relative px-3 py-2">
+                  <div class="absolute left-[15.5px] top-0 bottom-0 w-px bg-dg-border" />
+                  {historyEntries(visible, active).map(e => e.kind === 'marker'
+                    ? <MarkerRow key={`${e.version.id}-${e.text}`} text={e.text} at={e.version.created_at} />
+                    : <VersionRow key={e.version.id} v={e.version} frames={e.frames} onClick={() => openDiff(e.version)}
+                        actions={{ onDiff: () => openDiff(e.version), onLocate: locateOf(e.version), onValidate: () => void validate(e.version),
+                          onDelete: () => { setDelErr(null); setToDelete(e.version); } }} />)}
+                </div>
+              </>
             )}
       </div>
 

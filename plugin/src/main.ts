@@ -7,7 +7,7 @@ import type { Asset, Version } from './store.js';
 import { frameBackground, chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
 import { computeCornerRadii, type CornerInput } from './cornerRadii.js';
 import { changedProps, pickMatch, planResize } from './restoreDiff.js';
-import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
+import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, captureCopies, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
 import { decideFileId, isValidFileId, generateFileId, FILE_ID_KEY } from './fileId.js';
 import { classifyPresence, shouldOfferSplit, parseDismissed, SPLIT_DISMISSED_KEY } from './fileSplit.js';
 import { autoLayoutOf, strokeOf, spreadOf, variantOf, collectComponents, type ComponentInfo, type TreeLike, type AutoLayoutLike, type PaintLike, type EffectLike } from './capture.js';
@@ -121,6 +121,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       storing = handleStoreHistoryClone(msg.nodeId, msg.versionId, msg.versionNumber);
       await storing;
       break;
+    case 'DISCARD_HISTORY_COPIES': await discardPendingCopies(); break;
     case 'RESTORE_TO_FIGMA':  await handleRestoreToFigma(msg.versionId, msg.snapshot, msg.render_svg_b64); break;
     case 'PERSIST_STATE':
       await figma.clientStorage.setAsync('dg_cache_' + msg.fileKey, { apiKey: msg.apiKey, plan: msg.plan, assets: msg.assets });
@@ -562,7 +563,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
   // 4. Dernier recours : aucun nœud homologue (dg_id absent / non trouvé) →
   //    reconstruction depuis le SVG capturé au checkpoint.
   if (!renderSvgB64) {
-    send({ type: 'ERROR', message: 'Pas de visuel stocké pour cette version. Recapturez un checkpoint.' });
+    send({ type: 'ERROR', message: 'Pas de visuel stocké pour cette itération. Capture à nouveau.' });
     return;
   }
   try {
@@ -628,6 +629,7 @@ function readHistoryFrames(page: PageNode): HistoryFrameInfo[] {
       gold: list('dg_history_gold'),
       pending: c.getPluginData('dg_history_pending') !== '',
       pendingAt: Number(c.getPluginData('dg_history_pending_at')) || undefined,
+      pendingId: c.getPluginData('dg_history_pending') || undefined,
     };
   });
 }
@@ -709,6 +711,20 @@ async function prepareCopies(pageId: string, frames: Array<{ node: SceneNode; sn
   }
 }
 
+// Rien n'a changé (aucune itération créée) : les copies faites pour cette capture ne couvrent rien.
+async function discardPendingCopies(): Promise<void> {
+  const mine = pendingCover;
+  pendingCover = null;
+  if (!mine) return;
+  try {
+    const hist = await historyPage(false);
+    if (!hist) return;
+    for (const id of captureCopies(readHistoryFrames(hist), mine.captureId)) hist.children.find(c => c.id === id)?.remove();
+  } catch (e) {
+    console.log('[DG] copies d\'historique (abandon) échec', e);
+  }
+}
+
 // Sauvegarde réussie : les copies couvrent la version, puis nettoyage (N par frame, Gold gardées).
 async function handleStoreHistoryClone(pageId: string, versionId: string, versionNumber: number): Promise<void> {
   const mine = pendingCover?.pageId === pageId ? pendingCover : null;
@@ -767,7 +783,7 @@ function restoreFromCopy(hist: PageNode, page: PageNode, copyId: string, live: S
 // sinon par réapplication des valeurs. Restaurer ne supprime jamais rien.
 async function restorePage(versionId: string, snapshot: FigmaSnapshot): Promise<void> {
   const page = figma.root.children.find(p => p.id === snapshot.figmaNodeId);
-  if (!page) { send({ type: 'ERROR', message: 'La page de cette version n\'existe plus.' }); return; }
+  if (!page) { send({ type: 'ERROR', message: 'La page de cette itération n\'existe plus.' }); return; }
   if (page.id !== figma.currentPage.id) await figma.setCurrentPageAsync(page);
   const hist = await historyPage(false);
   const live = new Map(page.children.map(n => [frameKey(n as unknown as TrackableNode), n]));
