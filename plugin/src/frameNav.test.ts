@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, restoreAllowedInDiff, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -129,4 +129,13 @@ describe('deleteConfirmText — confirmation de suppression', () => {
     const c = [{ id: 'v1', version_number: 1, parent_id: null }, { id: 'v2', version_number: 2, parent_id: 'v1' }];
     expect(deleteConfirmText(c, c[0])).toContain('La v2 devient la première version.');
   });
+});
+
+// Bug réel (12/2026) : juste après une capture, le diff affichait 1 s un écran « Première
+// version » avant que l'image arrive. Tant qu'une image peut encore arriver : on attend.
+describe('renderWaiting — attendre l’image ou dire qu’elle manque', () => {
+  const now = Date.parse('2026-12-09T15:00:00Z');
+  it('chargement en cours → attendre', () => expect(renderWaiting(false, '2026-01-01T00:00:00Z', now)).toBe(true));
+  it('version capturée il y a moins de 2 min → son image est en route', () => expect(renderWaiting(true, '2026-12-09T14:59:10Z', now)).toBe(true));
+  it('vieille version sans image → elle manque', () => expect(renderWaiting(true, '2026-12-09T14:50:00Z', now)).toBe(false));
 });

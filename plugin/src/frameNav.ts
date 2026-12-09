@@ -92,3 +92,10 @@ export function deleteConfirmText(versions: readonly Link[], v: Link): string {
   const after = !next ? '' : prev ? ` La v${next.version_number} sera comparée à la v${prev.version_number}.` : ` La v${next.version_number} devient la première version.`;
   return `Supprimer la version ${v.version_number} ? Son diff, son résumé et sa copie d’historique seront effacés.${after} Ton design dans Figma ne change pas.`;
 }
+
+/** L'image du diff peut-elle encore arriver ? (chargement en cours, ou capture récente dont le
+ *  rendu se fabrique). Sinon elle manque vraiment. */
+export const RENDER_GRACE_MS = 2 * 60_000;
+export function renderWaiting(heavyDone: boolean, createdAt: string, now: number): boolean {
+  return !heavyDone || now - Date.parse(createdAt) < RENDER_GRACE_MS;
+}

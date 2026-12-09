@@ -4,12 +4,11 @@ import type { FigmaSnapshot, RestorationDelta } from '../../types.js';
 import { useAppStore } from '../../useAppStore.js';
 import { appStore } from '../../store.js';
 import type { Version } from '../../store.js';
-import { frameHistory, touchedFrames, restoreAllowedInDiff, cacheableDiff } from '../../frameNav.js';
+import { frameHistory, touchedFrames, restoreAllowedInDiff, cacheableDiff, renderWaiting } from '../../frameNav.js';
 import type { FrameSummary } from '../../frameNav.js';
 import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
 import { buildHighlights, groupDiffs } from '../../diffHighlights.js';
-import { timeAgo } from '../../utils.js';
 import { api, send, RENDER_EVENT } from '../api.js';
 import { Spinner } from '../components/common.js';
 import { HighlightCanvas } from './DiffCanvas.js';
@@ -188,6 +187,8 @@ export function DiffScreen() {
 
   const { data, loading, err, status, statusBusy, confirmingRestore, applyingToFigma, restoreMsg, heavyDone } = state;
   const hasPrev = !!data?.prev_version;
+  // Image pas encore là : on attend (pulsation) tant qu'elle peut arriver, sans écran intermédiaire.
+  const waiting = renderWaiting(heavyDone, version.created_at, Date.now());
   // Page-centric : frames touchées par cette version (vide hors page ou versions sans résumé).
   const pageFrames = touchedFrames((data?.version.analysis_json as { frames?: FrameSummary[] } | null)?.frames);
   const nodeDiffs = data?.node_diffs ?? [];
@@ -296,40 +297,33 @@ export function DiffScreen() {
               {canvasUrl && canvasKind && canvasFrame
                 ? <HighlightCanvas url={canvasUrl} kind={canvasKind} frame={canvasFrame}
                     highlights={highlights} selectedId={selectedId} onSelect={setSelectedId} />
-                : <div class="flex-1 flex items-center justify-center">
-                    <p class="text-dg-text-2 text-[12px]">{heavyDone ? 'Rendu indisponible.' : 'Chargement du rendu…'}</p>
-                  </div>}
+                : <RenderPlaceholder waiting={waiting} />}
             </div>
             <div class="w-72 flex flex-col overflow-hidden">
               <NodeDetail node={selected} renderUrl={data.render_url} prevRenderUrl={data.prev_render_url}
                 currentFrame={data.current_frame} prevFrame={data.prev_frame} />
             </div>
           </div>
-        ) : data.render_url && data.render_kind && data.current_frame ? (
-          // v1 : pas de diff (aucun parent), mais on montre le rendu de la version
-          // initiale — le jury voit la baseline avant le restore, plus de "preview vide".
+        ) : (
+          // v1 : pas de diff (aucun parent), on montre le rendu de la version initiale.
           <div class="flex flex-1 flex-col overflow-hidden relative">
             <div class="px-3 py-2 text-[12px] text-dg-text-2 border-b border-dg-border flex items-center gap-1.5 flex-shrink-0">
               <IconCamera /><span>Version initiale — le comparatif démarre à la v2</span>
             </div>
-            <HighlightCanvas url={data.render_url} kind={data.render_kind} frame={data.current_frame}
-              highlights={[]} selectedId={null} onSelect={() => {}} />
-          </div>
-        ) : (
-          <div class="flex-1 flex flex-col items-center justify-center gap-5 p-8 text-center">
-            <div class="w-14 h-14 rounded-full bg-dg-accent-soft border border-dg-accent-line text-dg-accent-text flex items-center justify-center">
-              <IconCamera size={24} />
-            </div>
-            <div class="flex flex-col gap-1">
-              <p class="text-[14px] font-semibold text-dg-text">Première version</p>
-              <p class="text-[12px] text-dg-text-2">{heavyDone ? 'Le diff visuel apparaîtra à partir de la v2' : 'Chargement du rendu…'}</p>
-            </div>
-            <p class="text-[12px] text-dg-text-2">
-              {timeAgo(version.created_at)}{version.author_name && ` · par ${version.author_name}`}
-            </p>
+            {data.render_url && data.render_kind && data.current_frame
+              ? <HighlightCanvas url={data.render_url} kind={data.render_kind} frame={data.current_frame}
+                  highlights={[]} selectedId={null} onSelect={() => {}} />
+              : <RenderPlaceholder waiting={waiting} />}
           </div>
         )
       )}
     </div>
   );
+}
+
+// Zone d'image vide : pulsation tant que l'image peut arriver, sinon une ligne discrète.
+function RenderPlaceholder({ waiting }: { waiting: boolean }) {
+  return waiting
+    ? <div class="flex-1 m-3 rounded-dg animate-pulse bg-dg-hover/40" aria-label="Chargement de l’image" />
+    : <div class="flex-1 flex items-center justify-center"><p class="text-dg-text-2 text-[12px]">Rendu indisponible.</p></div>;
 }
