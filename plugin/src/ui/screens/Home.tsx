@@ -39,7 +39,7 @@ function PageSelect({ pages }: { pages: Array<{ id: string; name: string }> }) {
 function FilterChip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
     <button aria-pressed={on} onClick={onClick}
-      class={`chip text-[11px] px-2.5 py-0.5 border transition-colors max-w-[140px] truncate ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
+      class={`chip flex-shrink-0 whitespace-nowrap text-[11px] px-2.5 py-0.5 border transition-colors max-w-[140px] truncate ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
       {label}
     </button>
   );
@@ -183,7 +183,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
             : (
               <>
                 {chips.length > 1 && (
-                  <div class="flex flex-wrap gap-1 px-3 pt-3" role="group" aria-label="Filtrer par frame">
+                  <div class="flex gap-1 px-3 pt-3 overflow-x-auto" role="group" aria-label="Filtrer par frame">
                     <FilterChip on={!active} label="Toutes" onClick={() => setFilter(null)} />
                     {chips.map(f => <FilterChip key={f.key} on={active?.key === f.key} label={f.name}
                       onClick={() => setFilter({ key: f.key, id: f.id, name: f.name })} />)}
