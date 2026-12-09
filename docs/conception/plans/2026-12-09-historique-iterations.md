@@ -2,7 +2,7 @@
 
 > **Pour les agents :** SOUS-SKILL REQUIS : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans, tâche par tâche. Étapes en cases à cocher (`- [ ]`).
 
-**But :** l'historique du plugin raconte les itérations du design (une capture où le design a changé), avec un lexique unique, un filtre par frame et un écran « Frames suivies » à part.
+**But :** l'historique du plugin raconte les itérations du design (une capture où le design a changé), avec un lexique unique et un filtre par frame dans l'onglet « Toutes les versions ».
 
 **Architecture :** le serveur cesse de créer une ligne pour une capture vide (sur demande explicite du client, pour rester compatible avec le plugin publié) et expose dans `/tree` de quoi dessiner les repères de suivi. Le plugin transforme la liste des versions en entrées d'historique (itérations et repères) par une fonction pure, puis l'accueil, le diff et l'écran de capture s'appuient dessus.
 
@@ -12,7 +12,7 @@
 
 ## Contraintes globales
 
-- Lexique visible : **itération** (`#N`), **Capturer**, **historique**, **frames suivies**, **Comparer** (écran « Avant / après »), **Restaurer**, **Validée** / « Marquer validée » / « Retirer la validation », **résumé** (icône ✦), **Depuis ta dernière visite**. Plus jamais visibles : checkpoint, Gold, Review, version (au sens de l'utilisateur), diff, Draft.
+- Lexique visible : **itération** (`#N`), **Capturer**, **historique**, **frames suivies**, **Comparer** (écran « Avant / après »), **Restaurer**, **Validée** / « Marquer validée » / « Retirer la validation », **résumé** (icône ✦), **Depuis ta dernière visite**. Plus jamais visibles : checkpoint, Gold, Review, diff, Draft, et « version » au sens d'une capture — **exception assumée : les onglets « Frames » et « Toutes les versions » gardent leur libellé** (décision Hardi).
 - Les noms techniques ne changent pas : table `versions`, routes `/api/checkpoints`, `status: 'draft' | 'review' | 'approved'`, messages `STORE_HISTORY_CLONE`, `PROTECT_HISTORY`…
 - Un seul numéro par itération : `version_number`, affiché `#N`, identique filtré ou non.
 - Couleurs : jetons `dg-*` qui suivent le thème Figma ; jamais de fond blanc ni de couleur en dur (le test `noHardcodedColors` le vérifie) ; dégradé `bg-dg-gradient` réservé à l'action principale.
@@ -103,34 +103,36 @@
 - [ ] **Étape 4 :** `npx vitest run` (plugin) → VERT.
 - [ ] **Étape 5 :** commit `feat(plugin): historique en itérations et repères de suivi (logique pure)`.
 
-### Tâche 4 : accueil, filtre par frame, écran « Frames suivies »
+### Tâche 4 : accueil — filtre dans « Toutes les versions », lignes d'itération, sélecteur de page
+
+Révision Hardi (2026-12-09) : les onglets « Frames » et « Toutes les versions » restent tels quels ;
+pas d'écran « Frames suivies » à part ; `FrameHistory.tsx` conservé.
 
 **Fichiers :**
-- Modifier : `plugin/src/store.ts` (`Screen` : `'frameHistory'` → `'tracked'` ; nouveau `filter: { key: string; id: string; name: string } | null` + `setFilter`)
-- Modifier : `plugin/src/ui/screens/Home.tsx`, `plugin/src/ui/components/VersionRow.tsx`, `plugin/src/ui.tsx` (routage d'écran)
-- Créer : `plugin/src/ui/screens/TrackedFrames.tsx` (en-tête « Frames suivies », sous-titre = page, `FramesPanel` sans compteurs ni chevrons, bouton secondaire « Terminé »)
-- Supprimer : `plugin/src/ui/screens/FrameHistory.tsx` ; dans `frameNav.ts` : `frameHistory`, `frameStats`, `hasFrameNav`, `defaultHomeTab`, `summaryCardLabel` s'ils n'ont plus d'appelant (+ leurs tests)
-- Modifier : `plugin/src/ui/components/FramesPanel.tsx` (mode réglage : cases + sélection, sans compteur de versions)
+- Modifier : `plugin/src/store.ts` (nouveau `filter: { key: string; id: string; name: string } | null` + `setFilter`, remis à `null` par `setAsset`)
+- Modifier : `plugin/src/ui/screens/Home.tsx`, `plugin/src/ui/screens/FrameHistory.tsx`, `plugin/src/ui/components/VersionRow.tsx`, `plugin/src/ui.css` (options du sélecteur de page)
+- Modifier : `plugin/src/frameNav.ts` — `frameHistory` remplacé par `iterationsOf(versions, {key,id})` dans `FrameHistory` (+ tests ajustés)
 - Tests : `plugin/src/store.test.ts`, `plugin/src/frameNav.test.ts`
 
 **Interfaces :**
 - Consomme : `historyEntries`, `iterationsOf` (tâche 3).
-- Produit : `useAppStore.filter`, `setFilter` ; écran `'tracked'`.
+- Produit : `useAppStore.filter`, `setFilter`.
 
-Comportement (maquette validée, écrans 1, 2, 3, 8) :
-- Accueil avec historique : carte « Depuis ta dernière visite » si présente, sinon rien (la `SummaryCard` disparaît : la 1re ligne de l'historique la remplace) ; puces `Toutes` + une par frame suivie (ordre des `FRAMES_LIST`) ; liste `historyEntries(visible, filter)`.
+Comportement :
+- Onglet **Frames** : inchangé ; un clic sur une frame ouvre `FrameHistory`, qui affiche `historyEntries(visible, {key,id})` (itérations + repères de cette frame) et pose `siblings = iterationsOf(visible, {key,id})`.
+- Onglet **Toutes les versions** : puces `Toutes` + une par frame suivie (ordre des `FRAMES_LIST`), **seulement dans cet onglet**, au-dessus de la liste `historyEntries(visible, filter)`. Puce active : `bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold` ; inactive : `border-dg-border text-dg-text-2`.
 - Ligne d'itération (`VersionRow`) : résumé (sinon `Itération #N`), puis `#N · auteur · date · frames touchées` ; point `bg-dg-success` + puce « Validée » si `status === 'approved'`, sinon point `bg-dg-text-3` (plus de jaune « Review ») ; menu ⋯ : Comparer · Voir dans Figma (si 1 frame) · Marquer validée / Retirer la validation · Supprimer l'itération.
 - Ligne de repère : rond pointillé `border-dg-text-3`, texte `text-dg-text-3` 11 px, `· date`, non cliquable.
-- Pied : bouton dégradé `captureLabel(tracked)` (option A : identique même filtré) + lien `Frames suivies · 3 sur 4` → écran `'tracked'`.
-- Historique vide (premier lancement) : carte « Ton design a maintenant une mémoire » (texte : « Choisis les frames à suivre, puis capture. Chaque capture où le design change devient une itération. ») + `FramesPanel` directement sous la carte.
-- Ouvrir une itération : `setSiblings(iterationsOf(visible, filter))`, `setDiffVersion(v)`, `setScreen('diff')`.
-- « Marquer validée » depuis le menu : même appel que l'interrupteur du diff (tâche 5, `toggleValidated`).
+- Ouvrir une itération depuis « Toutes les versions » : `setSiblings(iterationsOf(visible, filter))`, `setDiffVersion(v)`, `setScreen('diff')`.
+- Bouton de capture : `captureLabel(tracked)` inchangé, même filtré (option A).
+- **Sélecteur de page sans fond blanc** : la liste déroulante native s'ouvre en blanc dans Figma. Règle dans `ui.css` : `select, option { background-color: var(--color-dg-bg); color: var(--color-dg-text); }` et `color-scheme` suivant le thème (`.figma-dark { color-scheme: dark }`, `.figma-light { color-scheme: light }`). À vérifier dans Figma thème sombre ; si la liste reste blanche, remplacer le `<select>` par un menu maison (`role="listbox"`, `bg-dg-bg`, même style que le menu ⋯).
+- « Marquer validée » depuis le menu : même appel que l'interrupteur du diff (tâche 5, `nextValidation`).
 
-- [ ] **Étape 1 : tests qui échouent** : `store.test.ts` — `setFilter({key:'k',id:'1',name:'Panier'})` puis `setAsset(...)` remet `filter` à `null` ; `setScreen('tracked')` accepté.
+- [ ] **Étape 1 : tests qui échouent** : `store.test.ts` — `setFilter({key:'k',id:'1',name:'Panier'})` puis `setAsset(...)` → `filter === null`.
 - [ ] **Étape 2 :** `npx vitest run src/store.test.ts` → ÉCHEC.
-- [ ] **Étape 3 :** implémenter store, écrans, composants ; supprimer `FrameHistory.tsx` et le code mort de `frameNav.ts`.
+- [ ] **Étape 3 :** implémenter store, puces, lignes, `FrameHistory`, règle CSS ; supprimer `frameHistory`/`frameStats` s'ils n'ont plus d'appelant.
 - [ ] **Étape 4 :** `npx tsc --noEmit` et `npx vitest run` → VERT (dont `noHardcodedColors`).
-- [ ] **Étape 5 :** commit `feat(plugin): accueil en itérations, filtre par frame, réglage « Frames suivies »`.
+- [ ] **Étape 5 :** commit `feat(plugin): filtre par frame dans « Toutes les versions », lignes d'itération, sélecteur de page aux couleurs du plugin`.
 
 ### Tâche 5 : Comparer (diff) — onglets de frames, Validée, Restaurer
 
@@ -148,7 +150,7 @@ Comportement (écran 4) :
 - Onglets `<nom> · <changements>` (une par frame touchée : `status !== 'unchanged'`) ; l'onglet pilote `store.frame` (rendu, cadres, cache) ; l'écran intermédiaire « frames touchées » disparaît ; ◀ ▶ recalcule l'onglet avec `initialTab`.
 - Bouton « Voir dans Figma » (icône cible) pour l'onglet courant.
 - Pied : **Restaurer** (page entière, toujours visible, confirmation existante — point 5) · **Marquer validée** / **Retirer la validation** (utilise `nextValidation`, envoie `PROTECT_HISTORY` avec `gold: next === 'approved'`).
-- Retour : toujours l'accueil (le filtre est conservé).
+- Retour : l'écran d'origine (accueil avec son filtre, ou historique de la frame) — comportement actuel.
 
 - [ ] **Étape 1 : tests qui échouent** : `nextValidation('draft') === 'approved'`, `nextValidation('review') === 'approved'`, `nextValidation('approved') === 'draft'` ; `initialTab([A,P], {key:'P'}) === 'P'`, `initialTab([A], {key:'P'}) === 'A'`, `initialTab([], null) === null`.
 - [ ] **Étape 2 :** lancer le fichier → ÉCHEC.
@@ -187,7 +189,7 @@ Comportement (écrans 5 et 6) :
 - [ ] **Étape 2 :** changer les textes → VERT.
 - [ ] **Étape 3 : vérification** :
   `grep -rniE "checkpoint|gold|review|\bdiff\b|\bversions?\b|draft" plugin/src/ui frontend/app --include=*.tsx | grep -vE "^\S+:\s*(import|//|\*)"`
-  Attendu : aucune chaîne **visible** (seuls restent identifiants, imports, commentaires, noms de routes).
+  Attendu : aucune chaîne **visible** (seuls restent identifiants, imports, commentaires, noms de routes, et l'onglet « Toutes les versions »).
 - [ ] **Étape 4 :** les 2 builds du plugin, puis `grep -c "Rien n’a changé\|Rien n'a changé" plugin/dist/index.html` ≥ 1 et `grep -c "Gold" plugin/dist/index.html` = 0.
 - [ ] **Étape 5 :** commit `docs: lexique du plugin figé ; textes au mot « itération »`.
 

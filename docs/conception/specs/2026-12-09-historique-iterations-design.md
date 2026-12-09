@@ -21,7 +21,7 @@ But : un designer ouvre le plugin et lit tout de suite **comment son design a é
 |---|---|---|
 | Ce qu'on enregistre | **itération** (`#5`) | version, checkpoint |
 | L'action | **Capturer** | Sauvegarder, Créer un checkpoint |
-| La liste d'une page | **historique** | timeline, Toutes les versions |
+| La liste d'une page | **historique** (onglet « Toutes les versions » gardé tel quel) | timeline |
 | Frames surveillées | **frames suivies** · suivre / ne plus suivre | tracked, scope |
 | Voir les changements | **Comparer** (écran « Avant / après ») | diff |
 | Revenir en arrière | **Restaurer** | — |
@@ -53,19 +53,21 @@ Couleurs : **jetons du plugin qui suivent le thème Figma** (`bg-dg-bg`, `dg-rai
 de fond blanc imposé ; accent rose et dégradé magenta → violet de la marque pour l'action principale, la
 carte résumé, la frame sélectionnée et les cases cochées (comme aujourd'hui).
 
-1. **Historique de la page (accueil)**
-   - En-tête : sélecteur de page, badge Free/Pro, menu ⋯.
-   - Carte « Depuis ta dernière visite » (inchangée) ou rien.
-   - Puces de filtre : **Toutes** + une par frame suivie (ordre du panneau Calques).
-   - Chronologie (récent en haut) : point gris = itération, point vert + puce « Validée » = validée,
-     rond pointillé = repère. Ligne : résumé, puis `#N · auteur · date · frames touchées`, menu ⋯ au survol.
-   - Pied : bouton dégradé « Capturer Accueil » / « Capturer 3 frames » ; lien « Frames suivies · 3 sur 4 ».
-2. **Historique filtré sur une frame** : mêmes lignes, limitées aux itérations où la frame est apparue ou a
-   changé, + son repère « Panier suivie ». Le bouton devient « Capturer Panier » (capture toujours la
-   page entière ; le libellé reflète la frame filtrée). Remplace l'écran « Historique de la frame ».
-3. **Frames suivies** (réglage) : la liste actuelle (`FramesPanel`) — Tout suivre, filtre, cases, frame
-   sélectionnée dans Figma mise en avant ; « Terminé » revient à l'historique. Le clic sur un calque dans
-   Figma suit sa frame (inchangé).
+1. **Accueil** (révisé le 2026-12-09 par Hardi : on garde les deux onglets tels qu'ils sont)
+   - En-tête : sélecteur de page **sans fond blanc** (liste déroulante aux couleurs du plugin, thème
+     Figma), badge Free/Pro, menu ⋯.
+   - Carte « Depuis ta dernière visite » / résumé (inchangée).
+   - Onglets **« Frames »** et **« Toutes les versions »** (libellés inchangés, exception assumée au lexique).
+   - Onglet **Frames** : inchangé (cases, frame sélectionnée mise en avant, clic → historique de la frame).
+   - Onglet **Toutes les versions** : puces de filtre **Toutes** + une par frame suivie (ordre du panneau
+     Calques), **uniquement dans cet onglet** ; chronologie (récent en haut) : point gris = itération,
+     point vert + puce « Validée » = validée, rond pointillé = repère. Ligne : résumé, puis
+     `#N · auteur · date · frames touchées`, menu ⋯.
+   - Pied : bouton dégradé « Capturer Accueil » / « Capturer 3 frames » — même texte filtré ou non (option A).
+2. **Filtré sur une frame** (onglet Toutes les versions) : itérations où la frame est apparue ou a changé
+   + ses repères (« Panier suivie »), numéros de page inchangés.
+3. **Historique d'une frame** (depuis l'onglet Frames) : écran actuel conservé, avec les mêmes lignes
+   d'itération et repères que le filtre.
 4. **Comparer (itération #N)** : en-tête `Itération #N`, auteur · date, ◀ ▶ (dans la liste courante,
    filtrée ou non). Un onglet par frame touchée (`Accueil · 2`) — l'écran intermédiaire disparaît ; filtré
    sur une frame, l'onglet de cette frame est ouvert. Image avant/après, résumé, propriétés modifiées.
@@ -103,10 +105,10 @@ Backend
 Plugin
 - Pur et testé (`frameNav.ts` ou nouveau `history.ts`) : `historyEntries(versions, frameKey|null)` →
   liste ordonnée d'entrées `{kind: 'iteration' | 'marker', …}` ; libellés de repère ; frames d'onglet.
-- `Home.tsx` : puces de filtre au lieu des onglets ; liste d'entrées ; lien « Frames suivies » ; vue
-  premier lancement.
-- Nouvel écran « Frames suivies » (réutilise `FramesPanel`) ; suppression de `FrameHistory.tsx` et de
-  l'écran « frames touchées » du diff.
+- `Home.tsx` : onglets conservés ; puces de filtre dans l'onglet « Toutes les versions » seulement ;
+  liste d'entrées ; sélecteur de page sans fond blanc.
+- `FrameHistory.tsx` conservé (lignes d'itération + repères) ; suppression de l'écran « frames touchées »
+  du diff.
 - `DiffScreen` : onglets de frames, titre `Itération #N`, statut = interrupteur Validée.
 - `Checkpoint.tsx` : réponse `unchanged` → écran « Rien n'a changé » et abandon des copies
   `dg/_history` en attente de cette capture.
