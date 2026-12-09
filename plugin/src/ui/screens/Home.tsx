@@ -6,6 +6,7 @@ import { defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touche
 import { historyEntries, iterationsOf, activeFilter, latestIteration, type FrameFilter } from '../../history.js';
 import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
+import { messageOf } from '../errors.js';
 import { pageOptions } from '../historyPick.js';
 import { isCaptureShortcut, captureHint } from '../shortcuts.js';
 import { onTabKey } from '../tabNav.js';
@@ -98,7 +99,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         if (top > 0 && !seenAtOpen.has(asset.id)) send({ type: 'SWAP_SEEN', assetId: asset.id, versionNumber: top });
         send({ type: 'PERSIST_VERSION_CACHE', assetId: asset.id, versions: d.versions ?? [], branches: d.branches ?? ['main'] });
       })
-      .catch(e => setErr((e as Error).message))
+      .catch(e => setErr(messageOf(e)))
       .finally(() => setLoading(false));
   }, [apiKey, asset.id, reload]);
 
@@ -145,14 +146,14 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   }, [visible]);
   const validate = useCallback(async (v: Version) => {
     try { await setValidated(apiKey, v.id, nextValidation(v.status)); setReload(n => n + 1); }
-    catch (e) { setErr((e as Error).message); }
+    catch (e) { setErr(messageOf(e)); }
   }, [apiKey]);
 
   const confirmDelete = useCallback(async () => {
     if (!toDelete) return;
     setDeleting(true); setDelErr(null);
     try { await deleteVersion(apiKey, toDelete.id); setToDelete(null); setReload(n => n + 1); }
-    catch (e) { setDelErr((e as Error).message); }
+    catch (e) { setDelErr(messageOf(e)); }
     finally { setDeleting(false); }
   }, [apiKey, toDelete]);
 
@@ -190,7 +191,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         </div>
       )}
 
-      <div class="flex-1 overflow-y-auto" {...(visible.length > 0 ? { id: 'home-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}` } : {})}>
+      <div class="flex-1 overflow-y-auto" data-scroll-area {...(visible.length > 0 ? { id: 'home-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}` } : {})}>
         {err && <p role="alert" class="text-dg-danger text-[11px] p-3">{err}</p>}
         {tab === 'frames' || visible.length === 0
           ? <FramesPanel versions={visible} onOpen={openFrame} />

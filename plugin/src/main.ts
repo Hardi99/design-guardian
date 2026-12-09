@@ -110,6 +110,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       }
       break;
     }
+    case 'NOTIFY':            figma.notify(msg.message, { error: msg.error === true }); break;
     case 'OPEN_EXTERNAL':     figma.openExternal(msg.url); break;
     case 'LINK_PERSIST_TOKEN': await figma.clientStorage.setAsync('dg_link_token', msg.token); break;
     case 'RESIZE':            figma.ui.resize(msg.width, msg.height); break;
@@ -169,7 +170,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       const previous = figma.root.getPluginData(FILE_ID_KEY);
       const fileKey = generateFileId();
       try { figma.root.setPluginData(FILE_ID_KEY, fileKey); } catch {
-        send({ type: 'ERROR', message: "Fichier en lecture seule : impossible de le séparer." });
+        fail("Fichier en lecture seule : impossible de le séparer.");
         break;
       }
       send({ type: 'SPLIT_READY', fileKey, previous });
@@ -555,7 +556,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
       figma.commitUndo();
       send({ type: 'RESTORE_COMPLETE', applied: result.applied, skipped: result.skipped, mode: 'reapply' });
     } catch (e) {
-      send({ type: 'ERROR', message: `Erreur restauration : ${String(e)}` });
+      fail("La restauration n'a pas pu aller au bout. Si une partie du design a changé, Ctrl+Z l'annule.", e);
     }
     return;
   }
@@ -563,7 +564,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
   // 4. Dernier recours : aucun nœud homologue (dg_id absent / non trouvé) →
   //    reconstruction depuis le SVG capturé au checkpoint.
   if (!renderSvgB64) {
-    send({ type: 'ERROR', message: 'Pas de visuel stocké pour cette itération. Capture à nouveau.' });
+    fail('Pas de visuel stocké pour cette itération. Capture à nouveau.');
     return;
   }
   try {
@@ -596,7 +597,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
     try { figma.viewport.scrollAndZoomIntoView([newNode]); } catch {}
     send({ type: 'RESTORE_COMPLETE', applied: 1, skipped: 0 });
   } catch (e) {
-    send({ type: 'ERROR', message: `Erreur restauration cross-branche : ${String(e)}` });
+    fail("La restauration n'a pas pu aller au bout. Si une partie du design a changé, Ctrl+Z l'annule.", e);
   }
 }
 
@@ -783,7 +784,7 @@ function restoreFromCopy(hist: PageNode, page: PageNode, copyId: string, live: S
 // sinon par réapplication des valeurs. Restaurer ne supprime jamais rien.
 async function restorePage(versionId: string, snapshot: FigmaSnapshot): Promise<void> {
   const page = figma.root.children.find(p => p.id === snapshot.figmaNodeId);
-  if (!page) { send({ type: 'ERROR', message: 'La page de cette itération n\'existe plus.' }); return; }
+  if (!page) { fail('La page de cette itération n\'existe plus.'); return; }
   if (page.id !== figma.currentPage.id) await figma.setCurrentPageAsync(page);
   const hist = await historyPage(false);
   const live = new Map(page.children.map(n => [frameKey(n as unknown as TrackableNode), n]));
@@ -810,13 +811,13 @@ async function handleSnapshot(): Promise<void> {
   const page = figma.currentPage;
 
   if (!isCapturablePage(page.name)) {
-    send({ type: 'ERROR', message: `« ${page.name} » est une page technique Design Guardian : elle ne peut pas être capturée.` });
+    fail(`« ${page.name} » est une page technique Design Guardian : elle ne peut pas être capturée.`);
     return;
   }
 
   const tracked = page.children.filter(c => isTracked(c as unknown as TrackableNode));
   if (tracked.length === 0) {
-    send({ type: 'ERROR', message: 'Aucune frame suivie. Coche les frames à suivre dans la liste, puis relance la capture.' });
+    fail('Aucune frame suivie. Coche les frames à suivre dans la liste, puis relance la capture.');
     return;
   }
 
@@ -1096,7 +1097,7 @@ function extractEffects(node: SceneNode): FigmaEffect[] | undefined {
 
 async function handleCreateBranch(branchName: string): Promise<void> {
   if (figma.currentPage.selection.length === 0) {
-    send({ type: 'ERROR', message: 'Sélectionne au moins un frame pour créer la branche.' });
+    fail('Sélectionne au moins un frame pour créer la branche.');
     return;
   }
   await ensurePagesLoaded(); // liste + bascule des pages dg/* → toutes les pages doivent être chargées
@@ -1136,8 +1137,16 @@ async function handleSwitchBranch(branchName: string): Promise<void> {
     figma.currentPage = page;
     send({ type: 'BRANCH_SWITCHED', branchName });
   } else {
-    send({ type: 'ERROR', message: branchName === 'main' ? 'Page principale introuvable.' : `Branche "${branchName}" introuvable. Crée-la d'abord depuis le champ de branche.` });
+    fail(branchName === 'main' ? 'Page principale introuvable.' : `Branche "${branchName}" introuvable. Crée-la d'abord depuis le champ de branche.`);
   }
 }
 
 function send(msg: MainToUI): void { figma.ui.postMessage(msg); }
+
+// Erreur pour l'utilisateur : notification native de Figma (pas d'alert du navigateur), et ERROR à
+// l'UI pour qu'elle débloque ce qui attendait (bouton Restaurer). La cause technique reste en console.
+function fail(message: string, cause?: unknown): void {
+  if (cause !== undefined) console.log('[DG]', message, cause);
+  figma.notify(message, { error: true });
+  send({ type: 'ERROR', message });
+}

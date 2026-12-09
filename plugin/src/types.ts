@@ -118,6 +118,7 @@ export interface RestorationDelta {
 }
 
 export type UIToMain =
+  | { type: 'NOTIFY'; message: string; error?: boolean }
   | { type: 'REQUEST_SNAPSHOT' }
   | { type: 'RETRY_INIT' }
   | { type: 'CHECK_PRESENCE'; identities: AssetIdentity[] }

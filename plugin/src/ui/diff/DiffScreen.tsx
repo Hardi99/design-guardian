@@ -10,6 +10,7 @@ import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
 import { buildHighlights, groupDiffs } from '../../diffHighlights.js';
 import { api, send, RENDER_EVENT } from '../api.js';
+import { messageOf } from '../errors.js';
 import { Spinner } from '../components/common.js';
 import { HighlightCanvas } from './DiffCanvas.js';
 import { NodeDetail } from './NodeDetail.js';
@@ -52,7 +53,7 @@ export function useDiffLoader(dispatch: (a: DiffAction) => void, apiKey: string,
             .then(full => { if (cacheableDiff(full)) diffCache.set(ck(versionId), full); dispatch({ type: 'HEAVY_LOADED', data: full }); })
             .catch(() => dispatch({ type: 'HEAVY_DONE' }));
         })
-        .catch(e => dispatch({ type: 'LOAD_ERROR', err: (e as Error).message }));
+        .catch(e => dispatch({ type: 'LOAD_ERROR', err: messageOf(e) }));
     }
     // Prefetch en tâche de fond des 2 versions voisines (léger+thumbs) pour rendre la nav
     // ◀▶ suivante quasi instantanée. Silencieux : un échec ici ne doit pas gêner l'écran courant.
@@ -101,6 +102,7 @@ export function useRestoreListener(dispatch: (a: DiffAction) => void) {
   useEffect(() => {
     const handler = (e: MessageEvent) => {
       const msg = e.data?.pluginMessage as { type: string; applied?: number; skipped?: number; mode?: 'clone' | 'reapply' | 'frames'; exact?: number; partial?: number; missing?: number } | undefined;
+      if (msg?.type === 'ERROR') { dispatch({ type: 'APPLY_FAILED' }); return; }
       if (!msg || msg.type !== 'RESTORE_COMPLETE') return;
       dispatch({ type: 'APPLY_COMPLETE', applied: msg.applied ?? 0, skipped: msg.skipped, restoreMsg: buildRestoreMsg(msg) });
       if (timerRef.current !== null) clearTimeout(timerRef.current);
@@ -124,7 +126,7 @@ export function useCycleStatus(dispatch: (a: DiffAction) => void, apiKey: string
       });
       dispatch({ type: 'STATUS_SUCCESS', status: next });
       send({ type: 'PROTECT_HISTORY', versionId, gold: next === 'approved' }); // validée : copies gardées
-    } catch (e) { dispatch({ type: 'STATUS_ERROR', err: (e as Error).message }); }
+    } catch (e) { dispatch({ type: 'STATUS_ERROR', err: messageOf(e) }); }
   }, [apiKey, versionId, status]);
 }
 
@@ -137,7 +139,7 @@ export function useApplyToFigma(dispatch: (a: DiffAction) => void, apiKey: strin
         ? await fetch(renderUrl).then(r => r.text()).then(t => btoa(unescape(encodeURIComponent(t)))).catch(() => undefined)
         : undefined;
       send({ type: 'RESTORE_TO_FIGMA', versionId, snapshot, render_svg_b64: renderSvg, delta: delta ?? undefined });
-    } catch (e) { dispatch({ type: 'APPLY_ERROR', err: (e as Error).message }); }
+    } catch (e) { dispatch({ type: 'APPLY_ERROR', err: messageOf(e) }); }
   }, [apiKey, versionId, renderUrl, renderKind, delta]);
 }
 

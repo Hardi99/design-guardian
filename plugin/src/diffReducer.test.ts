@@ -208,3 +208,12 @@ describe('immutabilité', () => {
     expect(base.statusBusy).toBe(false)
   })
 })
+
+describe('APPLY_FAILED', () => {
+  it('débloque le bouton Restaurer sans message dans l’écran (Figma l’a déjà notifié)', () => {
+    const applying = diffReducer(base, { type: 'APPLY_START' })
+    const next = diffReducer(applying, { type: 'APPLY_FAILED' })
+    expect(next.applyingToFigma).toBe(false)
+    expect(next.err).toBe(base.err)
+  })
+})

@@ -3,6 +3,7 @@ import { useAppStore } from '../../useAppStore.js';
 import type { Plan } from '../../store.js';
 import { linkReducer } from '../../linkFlow.js';
 import { api, send, session } from '../api.js';
+import { messageOf } from '../errors.js';
 import { IconCheck } from './icons.js';
 
 export function AccountLink() {
@@ -20,7 +21,7 @@ export function AccountLink() {
       });
       dispatch({ type: 'STARTED', code: r.code });
       send({ type: 'OPEN_EXTERNAL', url: r.approve_url });
-    } catch (e) { dispatch({ type: 'FAIL', message: (e as Error).message }); }
+    } catch (e) { dispatch({ type: 'FAIL', message: messageOf(e) }); }
   }, [apiKey, author]);
 
   useEffect(() => {
