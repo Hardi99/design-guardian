@@ -68,9 +68,11 @@ describe('generateAndStoreSummary', () => {
 describe('summarizeDelta', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('design inchangé : frames sorties/entrées dites sans appeler l’IA', async () => {
-    const d = { totalChanges: 0, scopeOut: [{ id: '1', name: 'Test01' }] } as unknown as DeltaJSON;
-    expect(await summarizeDelta(d, 'Alice')).toBe('Retirée du suivi : Test01');
+  it('design inchangé : frame supprimée dite sans appeler l’IA ; frame retirée du suivi : rien', async () => {
+    const d = { totalChanges: 0, scopeOut: [{ id: '1', name: 'Test01', deleted: true }] } as unknown as DeltaJSON;
+    expect(await summarizeDelta(d, 'Alice')).toBe('Supprimée de la page : Test01');
+    const u = { totalChanges: 0, scopeOut: [{ id: '1', name: 'Test01' }] } as unknown as DeltaJSON;
+    expect(await summarizeDelta(u, 'Alice')).toBe('Rien n’a changé.');
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 

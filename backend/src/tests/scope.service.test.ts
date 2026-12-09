@@ -124,11 +124,12 @@ describe('textes de périmètre — sans IA, jamais « Aucune modification » tr
   });
   // Bug réel (test du 20/11) : Test01 et Test02 coupées, le résumé ne disait que la frame ajoutée.
   // « plus suivie » mélangeait deux cas : décochée (toujours sur la page) et supprimée.
-  it('frames sorties : retirées du suivi (décochées) ou supprimées de la page', () => {
-    expect(scopeNote({ scopeOut: fr('Test01') })).toBe('Retirée du suivi : Test01');
+  // Ne plus suivre est un réglage, pas un changement de design : jamais dans l'historique.
+  it('frames sorties : seule la suppression de la page est dite', () => {
+    expect(scopeNote({ scopeOut: fr('Test01') })).toBeNull();
     expect(scopeNote({ scopeOut: [{ id: '1', name: 'Test01', deleted: true }] })).toBe('Supprimée de la page : Test01');
     expect(scopeNote({ scopeIn: fr('Test03'), scopeOut: [{ id: '1', name: 'Test01', deleted: true }, { id: '2', name: 'Test02', deleted: true }, { id: '4', name: 'Test04' }] }))
-      .toBe('Ajoutée au suivi : Test03 · Retirée du suivi : Test04 · Supprimées de la page : Test01, Test02');
+      .toBe('Ajoutée au suivi : Test03 · Supprimées de la page : Test01, Test02');
   });
 });
 
