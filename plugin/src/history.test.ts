@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { historyEntries, isIteration, iterationsOf } from './history.js';
+import { historyEntries, isIteration, iterationsOf, activeFilter, latestIteration } from './history.js';
 import type { Version } from './store.js';
 
 type St = 'initial' | 'modified' | 'unchanged';
@@ -77,5 +77,27 @@ describe('isIteration / iterationsOf', () => {
   it('itérations dans l’ordre ancien → récent, filtrables', () => {
     expect(iterationsOf([v1, v2, v3, v4], null).map(x => x.id)).toEqual(['v1', 'v2']);
     expect(iterationsOf([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' })).toEqual([]);
+  });
+});
+
+describe('activeFilter — le filtre ne survit pas à sa puce', () => {
+  const A = { key: 'A', id: 'a' };
+  it('liste des frames pas encore reçue : on garde le filtre', () => {
+    expect(activeFilter(A, null)).toBe(A);
+  });
+  it('appliqué seulement si sa puce est affichée (au moins 2 frames suivies)', () => {
+    expect(activeFilter(A, ['A', 'B'])).toBe(A);
+    expect(activeFilter(A, ['B', 'C'])).toBeNull();
+    expect(activeFilter(A, ['A'])).toBeNull();
+    expect(activeFilter(A, [])).toBeNull();
+    expect(activeFilter(null, ['A', 'B'])).toBeNull();
+  });
+});
+
+describe('latestIteration — la carte résumé ouvre la dernière vraie itération', () => {
+  it('ignore une capture vide ou un simple changement de suivi', () => {
+    const vs = [v(1, [['A', 'initial']]), v(2, [['A', 'modified']]), v(3, [['A', 'unchanged']])];
+    expect(latestIteration(vs)?.id).toBe('v2');
+    expect(latestIteration([])).toBeNull();
   });
 });

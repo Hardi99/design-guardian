@@ -3,7 +3,7 @@ import type { MainToUI } from '../../types.js';
 import type { Version } from '../../store.js';
 import { useAppStore } from '../../useAppStore.js';
 import { defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames, nextValidation } from '../../frameNav.js';
-import { historyEntries, iterationsOf } from '../../history.js';
+import { historyEntries, iterationsOf, activeFilter, latestIteration, type FrameFilter } from '../../history.js';
 import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
 import { pageOptions } from '../historyPick.js';
@@ -114,13 +114,14 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   }, [asset.id]);
 
   const visible = versions.filter(v => v.branch_name === branch);
-  // Filtre sur une frame qui n'est plus suivie : ignoré (sa puce a disparu).
-  const active  = filter && (chips.length === 0 || chips.some(c => c.key === filter.key)) ? filter : null;
-  const latest  = visible.length > 0 ? visible[visible.length - 1] : null;
+  // Filtre sans puce visible (frame plus suivie, ou moins de 2 frames suivies) : ignoré.
+  const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key));
+  const latest  = latestIteration(visible);
   const tab     = tabChoice ?? defaultHomeTab(visible);
   const since   = sinceLastVisit(visible, seen);
 
-  const openDiff = useCallback((v: Version) => { setFrame(null); setSiblings(iterationsOf(visible, active)); setDiffVersion(v); setScreen('diff'); }, [visible, active]);
+  // Depuis la liste : ◀▶ suit le filtre. Depuis une carte résumé : toutes les itérations (la carte ignore le filtre).
+  const openDiff = useCallback((v: Version, scope: FrameFilter | null = active) => { setFrame(null); setSiblings(iterationsOf(visible, scope)); setDiffVersion(v); setScreen('diff'); }, [visible, active]);
   // Onglet Frames : clic sur une frame → son historique (itérations où elle est apparue ou a changé, et ses repères).
   const openFrame = useCallback((f: FrameEntry) => {
     setFrame({ key: f.key, id: f.id, name: f.name });
@@ -153,8 +154,8 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         right={<><PlanBadge plan={plan} onUpgrade={onUpgrade} /><HomeMenu /></>} />
 
       {since
-        ? <SinceVisitCard since={since} apiKey={apiKey} onOpen={() => openDiff(since.to)} />
-        : latest && <SummaryCard version={latest} onOpen={() => openDiff(latest)} />}
+        ? <SinceVisitCard since={since} apiKey={apiKey} onOpen={() => openDiff(since.to, null)} />
+        : latest && <SummaryCard version={latest} onOpen={() => openDiff(latest, null)} />}
 
       {visible.length > 0 ? (
         <div role="tablist" aria-label="Affichage" class="mx-3 mt-3 p-0.5 flex gap-0.5 rounded-full bg-dg-raised border border-dg-border flex-shrink-0">

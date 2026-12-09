@@ -52,3 +52,16 @@ export function historyEntries(versions: readonly Version[], f: FrameFilter | nu
 export function iterationsOf(versions: readonly Version[], f: FrameFilter | null): Version[] {
   return versions.filter(v => keep(v, f));
 }
+
+/** Filtre appliqué : seulement si sa puce est affichée (≥ 2 frames suivies). Liste pas encore reçue (null) : gardé. */
+export function activeFilter<F extends FrameFilter>(filter: F | null, trackedKeys: readonly string[] | null): F | null {
+  if (!filter) return null;
+  if (trackedKeys === null) return filter;
+  return trackedKeys.length > 1 && trackedKeys.includes(filter.key) ? filter : null;
+}
+
+/** Dernière vraie itération (une capture vide ou un simple changement de suivi n'en est pas une). */
+export function latestIteration(versions: readonly Version[]): Version | null {
+  const its = iterationsOf(versions, null);
+  return its.length > 0 ? its[its.length - 1] : null;
+}

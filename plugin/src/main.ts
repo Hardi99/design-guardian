@@ -563,7 +563,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
   // 4. Dernier recours : aucun nœud homologue (dg_id absent / non trouvé) →
   //    reconstruction depuis le SVG capturé au checkpoint.
   if (!renderSvgB64) {
-    send({ type: 'ERROR', message: 'Pas de visuel stocké pour cette version. Recapturez un checkpoint.' });
+    send({ type: 'ERROR', message: 'Pas de visuel stocké pour cette itération. Capture à nouveau.' });
     return;
   }
   try {
@@ -783,7 +783,7 @@ function restoreFromCopy(hist: PageNode, page: PageNode, copyId: string, live: S
 // sinon par réapplication des valeurs. Restaurer ne supprime jamais rien.
 async function restorePage(versionId: string, snapshot: FigmaSnapshot): Promise<void> {
   const page = figma.root.children.find(p => p.id === snapshot.figmaNodeId);
-  if (!page) { send({ type: 'ERROR', message: 'La page de cette version n\'existe plus.' }); return; }
+  if (!page) { send({ type: 'ERROR', message: 'La page de cette itération n\'existe plus.' }); return; }
   if (page.id !== figma.currentPage.id) await figma.setCurrentPageAsync(page);
   const hist = await historyPage(false);
   const live = new Map(page.children.map(n => [frameKey(n as unknown as TrackableNode), n]));
