@@ -5,28 +5,34 @@ export default function TermsPage() {
     <div className="mx-auto max-w-3xl px-4 py-16 text-foreground space-y-8">
       <p><a href="/" className="text-sm text-muted-foreground hover:text-foreground">← Accueil</a></p>
       <h1 className="text-3xl font-bold">Conditions générales d&apos;utilisation</h1>
-      <p className="text-muted-foreground">Dernière mise à jour : 27 juin 2026.</p>
+      <p className="text-muted-foreground">Dernière mise à jour : 10 décembre 2026.</p>
 
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Objet</h2>
         <p>
-          Design Guardian est un plugin Figma de gestion de versions (itérations, comparaison au 0,01 px, résumé IA).
+          Design Guardian est un plugin Figma qui garde l&apos;historique de vos frames : chaque capture où le design a
+          changé devient une itération, que vous pouvez comparer (« Avant / après », précision 0,01 px), résumer et
+          restaurer. Ce site sert à gérer votre compte et votre abonnement.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Comptes</h2>
         <p>
-          L&apos;accès aux fonctions payantes nécessite un compte. Vous êtes responsable de la confidentialité de vos accès.
+          Le plugin fonctionne sans compte. Un compte sur ce site est nécessaire pour souscrire l&apos;offre Pro ; il est
+          ensuite relié au plugin. Vous êtes responsable de la confidentialité de vos accès. Vous pouvez supprimer votre
+          compte à tout moment depuis votre tableau de bord.
         </p>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">Abonnements et paiement</h2>
+        <h2 className="text-xl font-semibold">Offres et paiement</h2>
         <p>
-          Plans : Free (0 €), Pro (12 €/mois), Team (39 €/mois). Le paiement est traité par Stripe. La résiliation
-          est possible à tout moment depuis le portail de facturation ; l&apos;abonnement reste actif jusqu&apos;à la fin de la
-          période en cours.
+          Deux offres : <strong>Free</strong>, gratuite et sans limite d&apos;itérations, et <strong>Pro</strong>, payante.
+          Le prix du Pro et ce qu&apos;il inclut sont ceux affichés sur la page{' '}
+          <a href="/pricing" className="text-primary hover:underline">Tarifs</a> au moment de la souscription. Le paiement
+          est traité par Stripe. La résiliation est possible à tout moment depuis le portail de facturation ;
+          l&apos;abonnement reste actif jusqu&apos;à la fin de la période en cours.
         </p>
       </section>
 
