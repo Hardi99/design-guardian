@@ -64,12 +64,10 @@ export function activeFilter<F extends FrameFilter>(filter: F | null, trackedKey
   return trackedKeys.length > 1 && trackedKeys.includes(filter.key) ? filter : null;
 }
 
-/** Puce choisie tant que le designer n'en a pas cliqué une (plus de vue mélangée) : la frame
- *  sélectionnée dans Figma, sinon la dernière qui a changé, sinon la 1re. Moins de 2 puces : aucune. */
-export function defaultChip<F extends FrameFilter>(chips: readonly F[], selection: readonly string[], versions: readonly Version[]): F | null {
+/** Puce choisie tant que le designer n'en a pas cliqué une (plus de vue mélangée) : la dernière
+ *  frame qui a changé, sinon la 1re. La sélection sur le canvas n'y touche pas. Moins de 2 puces : aucune. */
+export function defaultChip<F extends FrameFilter>(chips: readonly F[], versions: readonly Version[]): F | null {
   if (chips.length < 2) return null;
-  const picked = selection.map(k => chips.find(c => c.key === k)).find(c => c !== undefined);
-  if (picked) return picked;
   const recent = [...versions].sort((a, b) => b.version_number - a.version_number);
   for (const v of recent) {
     const hit = (v.frames ?? []).filter(f => f.status !== 'unchanged').map(f => chips.find(c => c.key === f.key)).find(c => c !== undefined);

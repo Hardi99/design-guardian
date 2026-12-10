@@ -66,7 +66,6 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const filter         = useAppStore(s => s.filter);
   const setFilter      = useAppStore(s => s.setFilter);
   const setTimeline    = useAppStore(s => s.setTimeline);
-  const selection      = useAppStore(s => s.selection);
 
   // null = pas encore de réponse (ni cache, ni serveur). Un rechargement garde la liste affichée.
   const [versions, setVersions] = useState<Version[] | null>(null);
@@ -130,9 +129,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const visible = branchVersions ?? [];
   const state   = homeState(branchVersions, err);
   // Filtre sans puce visible (frame plus suivie, ou moins de 2 frames suivies) : ignoré.
-  // Aucune puce cliquée : la frame sélectionnée dans Figma, sinon la dernière qui a changé.
-  const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key)) ?? defaultChip(chips, selection, visible);
-  const lastChanged = defaultChip(chips, [], visible);
+  // Aucune puce cliquée : la dernière frame qui a changé (la sélection sur le canvas n'y touche pas).
+  const lastChanged = defaultChip(chips, visible);
+  const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key)) ?? lastChanged;
   const entries = historyEntries(visible, active);
   const latest  = latestIteration(visible);
   const tab     = tabChoice ?? defaultHomeTab(visible);
