@@ -42,6 +42,12 @@ describe('historyEntries', () => {
     expect(historyEntries([v1, v2b], null).map(shape)).toEqual(['Ajoutées au suivi : A, B (#2)', '#1']);
   });
 
+  // Couper-coller : nouvel id Figma, même clé (dg_id). Le repère suit la clé.
+  it('filtre : repère retrouvé par la clé après un couper-coller', () => {
+    const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'ancien-id', key: 'k-Brouillon', name: 'Brouillon', deleted: true }] });
+    expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'nouvel-id' }).map(shape)).toEqual(['Supprimée de la page : Brouillon (#5)']);
+  });
+
   it('filtre : la frame supprimée garde son repère (par id)', () => {
     const v5 = v(5, [['Accueil', 'modified']], { scope_out: [{ id: 'id-Brouillon', name: 'Brouillon', deleted: true }] });
     expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'id-Brouillon' }).map(shape)).toEqual(['Supprimée de la page : Brouillon (#5)']);

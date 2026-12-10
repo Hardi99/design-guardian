@@ -50,7 +50,7 @@ describe('classifyScopeChanges', () => {
       { nodeId: 'b1', nodeName: 'b1',     nodeType: 'RECTANGLE', changes: [] },
     ] });
     const out = classifyScopeChanges(d, cur, prev);
-    expect(out.scopeOut).toEqual([{ id: 'b', name: 'Panier' }]);
+    expect(out.scopeOut).toEqual([{ id: 'b', key: 'b', name: 'Panier' }]);
     expect(out.removed).toHaveLength(0);
   });
 
@@ -138,13 +138,13 @@ describe('classifyScopeChanges — décochée ou supprimée', () => {
   const cur  = (pageKeys?: string[]) => ({ ...page([frame('a', 'Accueil', 'a1')]), ...(pageKeys ? { pageKeys } : {}) });
 
   it('toujours sur la page (id ou dg_id) → retirée du suivi', () => {
-    expect(classifyScopeChanges(delta({}), cur(['a', 'b']), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier' }]);
-    expect(classifyScopeChanges(delta({}), cur(['a', 'DG-B']), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier' }]);
+    expect(classifyScopeChanges(delta({}), cur(['a', 'b']), prev).scopeOut).toEqual([{ id: 'b', key: 'DG-B', name: 'Panier' }]);
+    expect(classifyScopeChanges(delta({}), cur(['a', 'DG-B']), prev).scopeOut).toEqual([{ id: 'b', key: 'DG-B', name: 'Panier' }]);
   });
   it('absente de la page → supprimée', () => {
-    expect(classifyScopeChanges(delta({}), cur(['a']), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier', deleted: true }]);
+    expect(classifyScopeChanges(delta({}), cur(['a']), prev).scopeOut).toEqual([{ id: 'b', key: 'DG-B', name: 'Panier', deleted: true }]);
   });
   it('plugin ancien (sans liste des frames de la page) → retirée du suivi par défaut', () => {
-    expect(classifyScopeChanges(delta({}), cur(), prev).scopeOut).toEqual([{ id: 'b', name: 'Panier' }]);
+    expect(classifyScopeChanges(delta({}), cur(), prev).scopeOut).toEqual([{ id: 'b', key: 'DG-B', name: 'Panier' }]);
   });
 });

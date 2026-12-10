@@ -33,8 +33,11 @@ export function classifyScopeChanges(
   // Sortie du suivi : décochée (encore sur la page) ou supprimée. Sans la liste des frames de
   // la page (plugin ancien), on ne sait pas : « retirée du suivi » par défaut.
   const onPage = currentSnap.pageKeys ? new Set(currentSnap.pageKeys) : null;
-  const scopeOut = prev.filter(p => !cur.some(c => same(c, p))).map(({ id, name, dg_id }) =>
-    onPage && !onPage.has(id) && !(dg_id && onPage.has(dg_id)) ? { id, name, deleted: true as const } : { id, name });
+  // key = dg_id si présent (survit au couper-coller) : le filtre du plugin retrouve le repère.
+  const scopeOut = prev.filter(p => !cur.some(c => same(c, p))).map(({ id, name, dg_id }) => {
+    const key = dg_id || id;
+    return onPage && !onPage.has(id) && !(dg_id && onPage.has(dg_id)) ? { id, key, name, deleted: true as const } : { id, key, name };
+  });
   if (scopeIn.length === 0 && scopeOut.length === 0) return delta;
 
   const inIds  = new Set(scopeIn.map(f => f.id));
@@ -66,7 +69,7 @@ export function firstCheckpointNote(frames: Named[]): string {
 
 // Une frame supprimée de la page disparaît des diffs suivants : c'est un changement de design,
 // il est dit. Ne plus suivre une frame est un réglage (noté sur la frame dans le plugin) : jamais dit ici.
-type Out = Named & { deleted?: boolean };
+type Out = Named & { key?: string; deleted?: boolean };
 type Scope = { scopeIn?: Named[]; scopeOut?: Out[] };
 const part = (f: Named[], one: string, many: string, rest: string) =>
   f.length ? `${f.length > 1 ? many : one} ${rest} : ${list(f)}` : '';
