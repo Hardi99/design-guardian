@@ -172,7 +172,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         ? <SinceVisitCard since={since} apiKey={apiKey} onOpen={() => openDiff(since.to, null)} />
         : latest && <SummaryCard version={latest} onOpen={() => openDiff(latest, null)} />}
 
-      {visible.length > 0 ? (
+      {visible.length > 0 && (
         <div role="tablist" aria-label="Affichage" class="mx-3 mt-3 p-0.5 flex gap-0.5 rounded-full bg-dg-raised border border-dg-border flex-shrink-0">
           {HOME_TABS.map((t, i) => (
             <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="home-panel" tabIndex={tab === t ? 0 : -1}
@@ -181,18 +181,19 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
               onClick={() => setTab(t)}>{t === 'frames' ? 'Frames' : 'Toutes les versions'}</button>
           ))}
         </div>
-      ) : state === 'empty' && (
-        // Premier lancement : dire en une phrase ce que fait le plugin et comment démarrer.
-        <div class="mx-3 mt-3 p-3.5 rounded-dg bg-dg-accent-soft border border-dg-accent-line flex-shrink-0">
-          <p class="flex items-center gap-1.5 text-[13px] font-semibold"><span class="text-dg-accent-text"><IconSparkle size={14} /></span> Ton design a maintenant une mémoire</p>
-          <p class="text-[12px] text-dg-text-2 mt-1 leading-snug">
-            Choisis les frames à suivre, puis capture. Chaque capture où le design change devient une itération.
-          </p>
-        </div>
       )}
 
       <div class="flex-1 overflow-y-auto" data-scroll-area {...(visible.length > 0 ? { id: 'home-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}` } : {})}>
         {err && <p role="alert" class="text-dg-danger text-[11px] p-3">{err}</p>}
+        {state === 'empty' && (
+          // Premier lancement : dire en une phrase ce que fait le plugin et comment démarrer.
+          <div class="mx-3 mt-3 p-3.5 rounded-dg bg-dg-accent-soft border border-dg-accent-line flex-shrink-0">
+            <p class="flex items-center gap-1.5 text-[13px] font-semibold"><span class="text-dg-accent-text"><IconSparkle size={14} /></span> Ton design a maintenant une mémoire</p>
+            <p class="text-[12px] text-dg-text-2 mt-1 leading-snug">
+              Choisis les frames à suivre, puis capture. Chaque capture où le design change devient une itération.
+            </p>
+          </div>
+        )}
         {state === 'loading'
           ? <Spinner />
           : tab === 'frames' || visible.length === 0
