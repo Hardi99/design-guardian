@@ -37,7 +37,7 @@ export function formatChange(c: PropertyChange): ReadableChange {
     case 'fontWeight': return { kind: 'weight', label: 'Graisse', from: weightName(c.oldValue), to: weightName(c.newValue) };
     case 'fontFamily': return { kind: 'text', label: 'Police', from: str(c.oldValue), to: str(c.newValue) };
     case 'characters': return { kind: 'text', label: 'Texte', from: str(c.oldValue), to: str(c.newValue) };
-    case 'parent':     return { kind: 'text', label: 'Parent', from: str(c.oldValue), to: str(c.newValue) };
+    case 'parent':     return { kind: 'text', label: 'Déplacé dans', from: str(c.oldValue), to: str(c.newValue) };
     case 'rotation':   return { kind: 'rotation', label: 'Rotation', degrees: numDelta(c) };
     case 'opacity':    return { kind: 'opacity', label: 'Opacité', from: pct(c.oldValue), to: pct(c.newValue) };
     case 'visible':    return { kind: 'visibility', label: 'Visibilité', visible: c.newValue === true };
@@ -65,29 +65,59 @@ export function formatNodeChanges(nd: NodeDelta): ReadableChange[] {
   return out;
 }
 
-// Propriétés ajoutées par le comblement des trous de détection (peintures indexées, ombres,
-// auto-layout, composants). Renvoie null si la propriété n'en fait pas partie.
+// Valeurs Figma brutes → mots de designer. Inconnue : laissée telle quelle (biais sûr).
+const VALUES: Record<string, string> = {
+  SOLID: 'Couleur unie', GRADIENT_LINEAR: 'Dégradé linéaire', GRADIENT_RADIAL: 'Dégradé radial',
+  GRADIENT_ANGULAR: 'Dégradé conique', GRADIENT_DIAMOND: 'Dégradé losange', IMAGE: 'Image', VIDEO: 'Vidéo',
+  DROP_SHADOW: 'Ombre portée', INNER_SHADOW: 'Ombre intérieure', LAYER_BLUR: 'Flou du calque', BACKGROUND_BLUR: 'Flou d’arrière-plan',
+  HORIZONTAL: 'Horizontale', VERTICAL: 'Verticale', NONE: 'Aucune', GRID: 'Grille',
+  MIN: 'Début', CENTER: 'Centre', MAX: 'Fin', SPACE_BETWEEN: 'Réparti', BASELINE: 'Ligne de base',
+  WRAP: 'Oui', NO_WRAP: 'Non', FILL: 'Remplir', FIT: 'Ajuster', CROP: 'Recadrer', TILE: 'Mosaïque',
+};
+const val = (v: unknown): string => VALUES[str(v)] ?? str(v);
+/** 12.5 → « 12,5 », 4 → « 4 » (2 décimales au plus, virgule française). */
+const n = (v: unknown): string => (typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : str(v));
+const count = (v: unknown): string => str(v).match(/^\d+/)?.[0] ?? str(v);
+
+// Propriétés hors du tronc commun (peintures indexées, ombres, typographie, auto-layout,
+// composants). Renvoie null si la propriété n'en fait pas partie.
 function formatDetectionChange(c: PropertyChange): ReadableChange | null {
   const p = c.property;
-  const text = (label: string): ReadableChange => ({ kind: 'text', label, from: str(c.oldValue), to: str(c.newValue) });
-  const generic = (label: string): ReadableChange => ({ kind: 'generic', label, detail: c.delta ?? `${str(c.oldValue)} → ${str(c.newValue)}` });
+  const text = (label: string): ReadableChange => ({ kind: 'text', label, from: val(c.oldValue), to: val(c.newValue) });
+  const generic = (label: string, detail?: string): ReadableChange =>
+    ({ kind: 'generic', label, detail: detail ?? c.delta ?? `${val(c.oldValue)} → ${val(c.newValue)}` });
+  const px = (label: string): ReadableChange => generic(label, `${n(c.oldValue)} → ${n(c.newValue)} px`);
+  const hexes = /^#/.test(str(c.oldValue)) && /^#/.test(str(c.newValue));
+  const paint = /^(fill|stroke)/.exec(p)?.[1] === 'stroke' ? 'Contour' : 'Couleur';
+
   if (/^(fill|stroke)(\[\d+\])?\.gradient$/.test(p)) {
     // Couleurs identiques : seul l'angle ou les positions ont bougé — le delta le dit.
-    return str(c.oldValue) === str(c.newValue) ? generic('Dégradé') : text('Dégradé');
+    return str(c.oldValue) === str(c.newValue) ? generic('Dégradé') : { kind: 'text', label: 'Dégradé', from: str(c.oldValue), to: str(c.newValue) };
   }
   if (/^(fill|stroke)(\[\d+\])?\.image$/.test(p)) return generic('Image');
-  if (p === 'strokes') return generic('Contour');
-  if (/^stroke(\[\d+\])?\.visible$/.test(p)) return { kind: 'visibility', label: 'Contour', visible: c.newValue === true };
-  if (/^stroke(\[\d+\])?$/.test(p)) {
-    return /^#/.test(str(c.oldValue)) && /^#/.test(str(c.newValue))
-      ? { kind: 'color', label: 'Contour', from: str(c.oldValue), to: str(c.newValue) }
-      : text('Contour');
+  if (/^(fill|stroke)(\[\d+\])?\.scaleMode$/.test(p)) return text('Image');
+  if (p === 'fills' || p === 'strokes') return generic(p === 'fills' ? 'Nombre de couleurs' : 'Nombre de contours', `${count(c.oldValue)} → ${count(c.newValue)}`);
+  if (/^(fill|stroke)(\[\d+\])?\.visible$/.test(p)) return { kind: 'visibility', label: paint, visible: c.newValue === true };
+  if (/^(fill|stroke)(\[\d+\])?$/.test(p)) {
+    return hexes ? { kind: 'color', label: paint, from: str(c.oldValue), to: str(c.newValue) } : text(paint);
   }
-  if (/^effect(\[\d+\])?\.(offset|type)$/.test(p)) return text('Ombre');
-  if (/^effect(\[\d+\])?\.spread$/.test(p)) return generic('Ombre');
+  if (p === 'effects') return generic('Nombre d’effets', `${count(c.oldValue)} → ${count(c.newValue)}`);
+  if (/^effect(\[\d+\])?\.type$/.test(p)) return text('Effet');
+  if (/^effect(\[\d+\])?\.offset$/.test(p)) return text('Ombre');
+  if (/^effect(\[\d+\])?\.spread$/.test(p)) return px('Étendue de l’ombre');
+  if (/^effect(\[\d+\])?\.radius$/.test(p)) return px('Flou');
+  if (/^effect(\[\d+\])?\.visible$/.test(p)) return { kind: 'visibility', label: 'Effet', visible: c.newValue === true };
+  if (/^effect(\[\d+\])?\.color$/.test(p)) return hexes ? { kind: 'color', label: 'Ombre', from: str(c.oldValue), to: str(c.newValue) } : text('Ombre');
   switch (p) {
+    case 'cornerRadius':          return px('Arrondi');
+    case 'strokeWeight':          return px('Épaisseur du contour');
+    case 'fontSize':              return px('Taille du texte');
+    case 'letterSpacing':         return px('Interlettrage');
+    case 'lineHeight':            return px('Interligne');
+    case 'fontStyle':             return text('Style de police');
+    case 'vectorPaths':           return generic('Forme', 'Tracé modifié');
     case 'layoutMode':            return text('Direction');
-    case 'itemSpacing':           return generic('Espacement');
+    case 'itemSpacing':           return px('Espacement');
     case 'padding':               return text('Marges intérieures');
     case 'primaryAxisAlignItems':
     case 'counterAxisAlignItems': return text('Alignement');

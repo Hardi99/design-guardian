@@ -63,24 +63,22 @@ describe('OpenAIService – fallback on error', () => {
       added: [makeModifiedNode('Icon')],
     });
     const result = await svc.generatePatchNote(delta, 'Bob');
-    expect(result).toContain('@Bob');
-    expect(result).toContain('modifié');
-    expect(result).toContain('ajouté');
+    expect(result).toBe('1 calque modifié, 1 ajouté.');
   });
 
   it('fallback with only removed nodes', async () => {
     const svc = new OpenAIService('test-key');
     const delta = makeDelta({ totalChanges: 1, removed: [makeModifiedNode('OldButton')] });
     const result = await svc.generatePatchNote(delta, 'Marie');
-    expect(result).toContain('@Marie');
-    expect(result).toContain('supprimé');
+    expect(result).toBe('1 calque supprimé.');
   });
 
-  it('fallback starts with @authorName', async () => {
+  // L'auteur est déjà affiché sur la ligne de l'itération : le résumé ne le répète pas.
+  it('fallback : pluriels exacts, ni « @auteur » ni « (s) »', async () => {
     const svc = new OpenAIService('test-key');
-    const delta = makeDelta({ totalChanges: 1, modified: [makeModifiedNode()] });
+    const delta = makeDelta({ totalChanges: 4, modified: [makeModifiedNode('A'), makeModifiedNode('B')], added: [makeModifiedNode('C'), makeModifiedNode('D')] });
     const result = await svc.generatePatchNote(delta, 'Jean-Paul');
-    expect(result).toMatch(/^@Jean-Paul/);
+    expect(result).toBe('2 calques modifiés, 2 ajoutés.');
   });
 });
 
@@ -116,7 +114,7 @@ describe('OpenAIService – successful response', () => {
     const svc = new OpenAIService('test-key');
     const delta = makeDelta({ totalChanges: 1, modified: [makeModifiedNode()] });
     const result = await svc.generatePatchNote(delta, 'Alice');
-    expect(result).toContain('@Alice');
+    expect(result).toBe('1 calque modifié.');
   });
 });
 
