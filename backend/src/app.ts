@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { allowedOrigins } from './config/cors.js';
 import { logger } from 'hono/logger';
 import { compress } from 'hono/compress';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import * as Sentry from '@sentry/node';
 import { getSupabaseClient } from './config/supabase.js';
@@ -12,7 +13,6 @@ import { projectsRouter } from './controllers/projects.controller.js';
 import { assetsRouter } from './controllers/assets.controller.js';
 import { checkpointsRouter } from './controllers/checkpoints.controller.js';
 import { versionsRouter } from './controllers/versions.controller.js';
-import { notificationsRouter } from './controllers/notifications.controller.js';
 import { paymentsRouter } from './controllers/payments.controller.js';
 import { linkRouter } from './controllers/link.controller.js';
 import { metricsMiddleware } from './middleware/metrics.middleware.js';
@@ -32,6 +32,9 @@ export function createApp() {
   // Fonction plutôt que liste : avec une liste, Hono renvoie son 1er élément à une origine refusée.
   app.use('*', cors({ origin: (origin) => (corsOrigins === '*' ? '*' : corsOrigins.includes(origin) ? origin : null) }));
   app.use('*', metricsMiddleware);
+  // Corps plafonné avant toute lecture : un JSON géant saturerait la mémoire de l'instance unique.
+  // Le plus gros snapshot réel fait ~1,3 Mo ; un rendu PNG en base64 reste sous 7 Mo (bucket 5 Mo).
+  app.use('*', bodyLimit({ maxSize: 10 * 1024 * 1024, onError: (c) => c.json({ error: 'Payload too large' }, 413) }));
 
   // Supervision des 5xx *retournés* (ex. `c.json(err, 500)`) : `app.onError` ne capte
   // que les erreurs *levées*. Sans ça, un incident renvoyé proprement — comme la panne
@@ -109,7 +112,6 @@ export function createApp() {
   app.route('/api/assets', assetsRouter);
   app.route('/api/checkpoints', checkpointsRouter);
   app.route('/api/versions', versionsRouter);
-  app.route('/api/notifications', notificationsRouter);
   app.route('/api/payments', paymentsRouter);
   app.route('/api/link', linkRouter);
 

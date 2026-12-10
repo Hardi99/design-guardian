@@ -5,7 +5,6 @@ import { captureMeta, deleteVersion, type DeletedVersion } from '../services/ver
 import { pluginMiddleware } from '../middleware/plugin.middleware.js';
 import { checkpointsCreatedTotal } from '../services/metrics.service.js';
 import { generateAndStoreSummary } from '../services/checkpoint-ai.service.js';
-import { sendCheckpointNotification } from '../services/notification.service.js';
 import { createCheckpointSchema, uploadRenderSchema } from '../types/api.js';
 import { isNodeMismatch } from '../services/node-match.js';
 import { createVersionAtomic, downloadSnapshot, uploadRender } from '../services/versioning.service.js';
@@ -88,18 +87,13 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
     if (renameError) console.warn('[checkpoints] renommage de l’historique impossible', renameError.message);
   }
 
-  // 4. Patch Note IA en arrière-plan (fire-and-forget) ; sinon email best-effort.
+  // 4. Patch Note IA en arrière-plan (fire-and-forget).
   if (pendingDelta) {
     void generateAndStoreSummary({
       versionId: version.id, delta: pendingDelta, authorName: body.author.name,
       branchName: body.branch_name, versionNumber: version.version_number,
-      projectName: asset.name ?? 'Design Guardian', notifyEmail: body.notify_email ?? null,
+      projectName: asset.name ?? 'Design Guardian',
     });
-  } else if (body.notify_email) {
-    sendCheckpointNotification({
-      to: body.notify_email, authorName: body.author.name, projectName: asset.name ?? 'Design Guardian',
-      branchName: body.branch_name, versionNumber: version.version_number, aiSummary: version.ai_summary,
-    }).catch(() => { /* best-effort */ });
   }
 
   return c.json<CheckpointResponse>({
