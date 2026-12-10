@@ -147,7 +147,6 @@ export const createCheckpointSchema = z.object({
   figma_node_id: z.string().optional(),
   render_svg_b64: z.string().optional(),
   render_kind: z.enum(['svg', 'png']).optional(),
-  notify_email: z.string().email().optional(),
   // Le plugin récent demande de ne pas enregistrer une capture où rien n'a changé.
   skip_unchanged: z.boolean().optional(),
   // Capture lancée juste après une restauration : numéro de l'itération restaurée.
