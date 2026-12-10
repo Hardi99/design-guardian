@@ -44,6 +44,12 @@ class APIClient {
     return data.url as string;
   }
 
+  // Droit à l'effacement : abonnement annulé, données du compte supprimées.
+  async deleteAccount(): Promise<void> {
+    const res = await fetch(`${this.baseURL}/api/account`, { method: 'DELETE', headers: { ...(await this.authHeaders()) } });
+    if (!res.ok) throw new Error('Account deletion failed');
+  }
+
   async getLinkInfo(code: string): Promise<{ figma_user_name: string | null; status: string }> {
     const res = await fetch(`${this.baseURL}/api/link/info?code=${encodeURIComponent(code)}`, {
       headers: { ...(await this.authHeaders()) },

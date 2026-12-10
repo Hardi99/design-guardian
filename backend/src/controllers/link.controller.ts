@@ -7,6 +7,7 @@ import { authMiddleware } from '../middleware/auth.middleware.js';
 import { newCode, newToken, hashToken, linkStatus } from '../services/link.service.js';
 import { linkStartSchema, linkApproveSchema } from '../types/api.js';
 import type { ErrorResponse } from '../types/api.js';
+import { dbError } from '../lib/db-error.js';
 
 const linkRouter = new Hono();
 
@@ -34,7 +35,7 @@ linkRouter.post('/start', pluginMiddleware, zValidator('json', linkStartSchema),
   const { error } = await getSupabaseClient().from('device_links').insert({
     code, figma_user_id, figma_user_name: figma_user_name ?? null, expires_at,
   });
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to start link', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to start link', error);
 
   const base = getEnv().WEBAPP_URL || '';
   return c.json({ code, approve_url: `${base}/link?code=${code}`, expires_at }, 201);
@@ -105,7 +106,7 @@ linkRouter.post('/approve', authMiddleware, zValidator('json', linkApproveSchema
   const { error } = await db.from('device_links').update({
     profile_id: userId, token_hash: hash, pending_token: token, approved_at: new Date().toISOString(),
   }).eq('id', row.id);
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to approve', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to approve', error);
 
   return c.json({ ok: true, figma_user_name: row.figma_user_name ?? null });
 });

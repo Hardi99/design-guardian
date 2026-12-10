@@ -7,7 +7,7 @@ import { apiClient } from '@/lib/api/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, CreditCard, Puzzle } from 'lucide-react';
+import { Loader2, CreditCard, Puzzle, Trash2 } from 'lucide-react';
 
 const FIGMA_PLUGIN_URL = 'https://www.figma.com/community/plugin/1621623685015334277';
 
@@ -22,6 +22,8 @@ export default function DashboardPage() {
   const [portalLoading, setPortalLoading] = useState(false);
   const [error, setError] = useState('');
   const [checkoutSuccess, setCheckoutSuccess] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const supabase = createClient();
 
   useEffect(() => {
@@ -57,6 +59,19 @@ export default function DashboardPage() {
     } catch {
       setError('Impossible d’ouvrir le portail de facturation.');
       setPortalLoading(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    setError('');
+    try {
+      await apiClient.deleteAccount();
+      await supabase.auth.signOut();
+      window.location.href = '/';
+    } catch {
+      setError('La suppression du compte a échoué. Réessayez, ou écrivez-nous : design-guardian@proton.me.');
+      setDeleting(false);
     }
   };
 
@@ -137,6 +152,36 @@ export default function DashboardPage() {
               Installer
             </a>
           </Button>
+        </CardContent>
+      </Card>
+
+      {/* Suppression du compte (RGPD) : en deux temps, l'action est définitive. */}
+      <Card className="mt-6 border-destructive/40">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Trash2 className="h-5 w-5 text-destructive" />
+            Supprimer mon compte
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Votre abonnement est annulé et votre compte supprimé, définitivement. L&apos;historique de vos fichiers
+            Figma n&apos;est pas lié au compte : pour l&apos;effacer aussi, écrivez à design-guardian@proton.me.
+          </p>
+          {confirmDelete ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm font-medium">Supprimer définitivement le compte {email} ?</p>
+              <Button variant="outline" onClick={() => setConfirmDelete(false)} disabled={deleting}>Annuler</Button>
+              <Button variant="destructive" onClick={handleDeleteAccount} disabled={deleting}>
+                {deleting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                Supprimer définitivement
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" className="text-destructive" onClick={() => setConfirmDelete(true)}>
+              Supprimer mon compte
+            </Button>
+          )}
         </CardContent>
       </Card>
     </div>

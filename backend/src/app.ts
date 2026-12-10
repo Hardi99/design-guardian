@@ -15,6 +15,7 @@ import { checkpointsRouter } from './controllers/checkpoints.controller.js';
 import { versionsRouter } from './controllers/versions.controller.js';
 import { paymentsRouter } from './controllers/payments.controller.js';
 import { linkRouter } from './controllers/link.controller.js';
+import { accountRouter } from './controllers/account.controller.js';
 import { metricsMiddleware } from './middleware/metrics.middleware.js';
 import { registry } from './services/metrics.service.js';
 import { getOpenApiSpec } from './services/openapi.js';
@@ -114,6 +115,7 @@ export function createApp() {
   app.route('/api/versions', versionsRouter);
   app.route('/api/payments', paymentsRouter);
   app.route('/api/link', linkRouter);
+  app.route('/api/account', accountRouter);
 
   // Gestion centralisée des erreurs : les HTTPException gardent leur réponse
   // (4xx/5xx intentionnelles) ; toute autre erreur non gérée est remontée à
