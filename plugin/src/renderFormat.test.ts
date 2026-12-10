@@ -1,11 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { chooseFormat, SVG_MAX_B64, frameBackground, withSvgBackground } from './renderFormat';
+import { chooseFormat, b64Length, SVG_MAX_B64, frameBackground, withSvgBackground } from './renderFormat';
 
 describe('chooseFormat', () => {
   it('SVG léger → svg', () => expect(chooseFormat(500_000)).toBe('svg'));
   it('SVG lourd (images embarquées) → png', () => expect(chooseFormat(3_000_000)).toBe('png'));
   it('pile au seuil → svg (≤)', () => expect(chooseFormat(SVG_MAX_B64)).toBe('svg'));
   it('juste au-dessus → png', () => expect(chooseFormat(SVG_MAX_B64 + 1)).toBe('png'));
+});
+
+// Taille base64 calculée sans encoder : les seuils se testent sur les octets bruts, seul le rendu
+// retenu est encodé (l'encodage de chaque export gelait Figma après la capture).
+describe('b64Length', () => {
+  it.each([[0, 0], [1, 4], [2, 4], [3, 4], [4, 8], [600_000, 800_000]])('%i octets → %i caractères', (n, len) =>
+    expect(b64Length(n)).toBe(len));
+  it('égale la longueur réelle de btoa', () => expect(b64Length(5)).toBe(btoa('abcde').length));
 });
 
 // Bug réel (Aurèle, 12/2026) : case « Afficher dans les exports » décochée sur le remplissage de

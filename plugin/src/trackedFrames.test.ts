@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame,
+  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames,
   TRACKED_KEY, MS_PER_NODE, untrackedNote, type TrackableNode,
 } from './trackedFrames.js';
 
@@ -186,5 +186,21 @@ describe('locateFrame — « Voir sur le canvas »', () => {
 describe('untrackedNote — texte court sur la ligne de la frame', () => {
   it('« retirée par Marc · il y a … »', () => {
     expect(untrackedNote({ by: 'Marc', at: new Date(Date.now() - 2 * 3600_000).toISOString() })).toMatch(/^retirée par Marc · /);
+  });
+});
+
+// Mise en avant : calque cliqué dans le canvas (ou dans le panneau Calques) → sa frame de premier niveau.
+describe('topFrames — calque cliqué dans le canvas → sa frame de premier niveau', () => {
+  type N = { id: string; parent: N | null };
+  const page: N = { id: 'page', parent: null };
+  const frame: N = { id: 'f', parent: page };
+  const child: N = { id: 'c', parent: frame };
+  const deep: N = { id: 'd', parent: child };
+  it('remonte jusqu’à la frame, sans doublon', () => {
+    expect(topFrames([deep, child, frame], 'page').map(n => n.id)).toEqual(['f']);
+  });
+  it('hors de la page courante → ignoré', () => {
+    const x: N = { id: 'x', parent: { id: 'autre', parent: null } };
+    expect(topFrames([x], 'page')).toEqual([]);
   });
 });

@@ -227,13 +227,3 @@ export function findNodeById(root: NodeSnapshot, id: string): NodeSnapshot | nul
   }
   return null;
 }
-
-export function generateSvgFromNode(node: NodeSnapshot): string {
-  const pad  = r2((node.strokeWeight ?? 0) / 2);
-  const w    = r2(node.width  + pad * 2);
-  const h    = r2(node.height + pad * 2);
-  const allDefs = collectDefs(node);
-  const defs = allDefs.length > 0 ? `<defs>\n${allDefs.join('\n')}\n</defs>\n` : '';
-  const content = renderNode(node, r2(node.x - pad), r2(node.y - pad));
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n${defs}${content}\n</svg>`;
-}

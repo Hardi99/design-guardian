@@ -202,7 +202,8 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
   const { data, loading, err, status, statusBusy, confirmingRestore, applyingToFigma, restoreMsg, heavyDone } = state;
   const hasPrev = !!data?.prev_version;
   // Image pas encore là : on attend (pulsation) tant qu'elle peut arriver, sans écran intermédiaire.
-  const waiting = renderWaiting(heavyDone, version.created_at, Date.now());
+  const rendering = useAppStore(s => s.rendering);
+  const waiting = renderWaiting(heavyDone, rendering, version.id);
   const nodeDiffs = data?.node_diffs ?? [];
   const highlights = buildHighlights(nodeDiffs, beforeMode, showMinor);
   // Compteur PAR GROUPE : les nœuds internes d'une icône comptent pour 1 (pas 1 par vecteur).

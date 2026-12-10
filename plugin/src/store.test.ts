@@ -89,6 +89,24 @@ describe('setAsset', () => {
     expect(getState().branch).toBe('main')
   })
 
+  // Après une capture, l'historique courant est remplacé par sa version à jour (même id) :
+  // le filtre et l'onglet ouvert ne doivent pas sauter.
+  it('même historique mis à jour : filtre et onglet gardés', () => {
+    getState().setAsset({ id: 'a1', name: 'Home', asset_type: 'ui' })
+    getState().setFilter({ key: 'k', id: 'i', name: 'Panier' })
+    getState().setTab({ key: 'k', id: 'i', name: 'Panier' })
+    getState().setAsset({ id: 'a1', name: 'Home', asset_type: 'ui', version_count: 3 } as never)
+    expect(getState().filter?.name).toBe('Panier')
+    expect(getState().tab?.name).toBe('Panier')
+  })
+
+  it('autre historique : filtre remis à zéro', () => {
+    getState().setAsset({ id: 'a1', name: 'Home', asset_type: 'ui' })
+    getState().setFilter({ key: 'k', id: 'i', name: 'Panier' })
+    getState().setAsset({ id: 'a2', name: 'Autre', asset_type: 'ui' })
+    expect(getState().filter).toBeNull()
+  })
+
   it('désélectionner réinitialise aussi la branche (évite la branche fantôme)', () => {
     getState().setBranch('feat/x')
     getState().setAsset(null)

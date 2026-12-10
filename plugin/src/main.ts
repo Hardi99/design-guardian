@@ -4,7 +4,7 @@
 
 import type { MainToUI, UIToMain, NodeSnapshot, FigmaFill, FigmaStroke, FigmaVectorPath, FigmaEffect, FigmaSnapshot } from './types';
 import type { Asset, Version } from './store.js';
-import { frameBackground, chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
+import { frameBackground, chooseFormat, b64Length, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
 import { computeCornerRadii, type CornerInput } from './cornerRadii.js';
 import { changedProps, pickMatch, planResize } from './restoreDiff.js';
 import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, captureCopies, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
@@ -20,7 +20,7 @@ let capturedComponents = new Map<string, ComponentInfo>();
 import { IDENTITY_KEY } from './identity.js';
 import { ensureNodeIdentity, propagateIdentity, claimIdentity, readDgId, findByDgId, adoptMovedIdentities, type BranchNode, type IdentifiableNode } from './figmaIdentity.js';
 import { decodeBase64Utf8 } from './utils.js';
-import { listFrames, locateFrame, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
+import { listFrames, locateFrame, topFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
 
 figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 
@@ -28,9 +28,19 @@ figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 function sendFileInfo(fileKey: string) {
   send({ type: 'FILE_INFO', fileKey, fileName: figma.root.name, pageId: figma.currentPage.id, pageName: figma.currentPage.name });
 }
+// Frame sélectionnée dans Figma (canvas ou panneau Calques) : mise en avant dans la liste du plugin.
+// Elle n'entre pas dans le suivi : suivre reste un choix volontaire (bouton « Suivre »).
+function sendSelection(): void {
+  const page = figma.currentPage;
+  const frames = topFrames(page.selection as unknown as Array<{ id: string; parent: never }>, page.id) as unknown as TrackableNode[];
+  send({ type: 'SELECTION', keys: frames.map(frameKey) });
+}
+figma.on('selectionchange', sendSelection);
+
 figma.on('currentpagechange', () => {
   send({ type: 'PAGE_CHANGED', pageId: figma.currentPage.id, pageName: figma.currentPage.name });
   sendFrames(); // l'accueil affiche les frames (et le sélecteur) de la nouvelle page
+  sendSelection();
 });
 
 // documentAccess: "dynamic-page" → charger toutes les pages est coûteux sur les gros
@@ -176,6 +186,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       // Notés AVANT de rendre : un plugin fermé ou un Figma qui plante en route ne les perd plus.
       const items = msg.frames.map(f => ({ versionId: msg.versionId, key: f.key, id: f.id, hash: msg.fromCopies ? undefined : captureHashes.get(f.key) }));
       await updatePending(l => addPending(l, items, Date.now()));
+      markRendering(items, true); // l'aperçu pulse dès maintenant, pas seulement une fois les copies marquées
       await storing; // copies de la version marquées (cf. STORE_HISTORY_CLONE)
       await renderPending(items.map(i => ({ ...i, at: Date.now() })));
       break;
@@ -198,13 +209,15 @@ figma.ui.onmessage = async (raw: unknown) => {
       break;
     }
     case 'RENDER_DONE': // l'UI a bien envoyé ce rendu au serveur
+      markRendering([msg], false);
       await updatePending(l => removePending(l, msg.versionId, msg.key));
       break;
+    case 'RENDER_FAILED': markRendering([msg], false); break; // reste dans la liste d'attente : relancé à la prochaine ouverture
     case 'PERSIST_VERSION_CACHE':
       await figma.clientStorage.setAsync('dg_vcache_' + msg.assetId, { versions: msg.versions, branches: msg.branches });
       break;
 
-    case 'REQUEST_FRAMES': sendFrames(); break;
+    case 'REQUEST_FRAMES': sendFrames(); sendSelection(); break;
 
     case 'SHOW_ON_CANVAS': {
       // Page courante d'abord (aucun chargement) ; sinon toutes les pages (chargement différé).
@@ -652,8 +665,17 @@ function updatePending(fn: (list: PendingRender[]) => PendingRender[]): Promise<
 // Rend chaque frame depuis la copie d'historique de sa version (état exact), sinon depuis la
 // frame actuelle si elle n'a pas bougé. Rien d'honnête à rendre → retiré de la liste.
 // Export raté → laissé dans la liste, relancé à la prochaine ouverture.
+// Rendus en route DANS CETTE SESSION (« versionId|key ») : l'aperçu de Comparer pulse tant qu'il y en
+// a un pour sa version, puis dit franchement « Rendu indisponible » (plus d'horloge de 2 min).
+const rendering = new Set<string>();
+function markRendering(items: ReadonlyArray<{ versionId: string; key: string }>, on: boolean): void {
+  for (const i of items) rendering[on ? 'add' : 'delete'](i.versionId + '|' + i.key);
+  send({ type: 'RENDERING', versionIds: [...new Set([...rendering].map(k => k.slice(0, k.indexOf('|'))))] });
+}
+
 async function renderPending(list: PendingRender[]): Promise<void> {
   if (list.length === 0) return;
+  markRendering(list, true);
   const hist = await historyPage(false);
   const copies = hist ? readHistoryFrames(hist) : [];
   for (const p of list) {
@@ -662,10 +684,11 @@ async function renderPending(list: PendingRender[]): Promise<void> {
     const liveNode = live && live.type !== 'DOCUMENT' && live.type !== 'PAGE' ? live as SceneNode : null;
     const src = renderSource(p, copyId, liveNode ? hashSnapshot(extractSnapshot(liveNode)) : undefined);
     const node = src.kind === 'copy' ? hist?.children.find(c => c.id === src.nodeId) : src.kind === 'live' ? liveNode : undefined;
-    if (!node) { await updatePending(l => removePending(l, p.versionId, p.key)); continue; }
+    if (!node) { markRendering([p], false); await updatePending(l => removePending(l, p.versionId, p.key)); continue; }
     const r = await exportRender(node);
     const fills = 'fills' in node && Array.isArray(node.fills) ? node.fills as readonly Paint[] : [];
     if (r) send({ type: 'FRAME_RENDERED', versionId: p.versionId, key: p.key, b64: r.b64, kind: r.kind, bg: frameBackground(fills) ?? undefined });
+    else markRendering([p], false); // export échoué : reste en attente pour la prochaine ouverture
   }
 }
 
@@ -880,20 +903,17 @@ async function handleSnapshot(): Promise<void> {
 async function exportRender(node: SceneNode): Promise<{ b64: string; kind: 'svg' | 'png' } | null> {
   if (!('exportAsync' in node)) return null;
   const exportNode = node as ExportMixin;
-  const toB64 = (bytes: Uint8Array): string => {
-    const CHUNK = 8192; let b = '';
-    for (let i = 0; i < bytes.length; i += CHUNK) b += String.fromCharCode(...Array.from(bytes.slice(i, Math.min(i + CHUNK, bytes.length))));
-    return btoa(b);
-  };
+  // Tailles mesurées sur les octets ; seul le rendu retenu est encodé, en natif (figma.base64Encode).
+  // Encoder chaque export en JS gelait Figma plusieurs secondes après une capture lourde.
   try {
-    const svgB64 = toB64(await exportNode.exportAsync({ format: 'SVG' }));
-    if (chooseFormat(svgB64.length) === 'svg') return { b64: svgB64, kind: 'svg' };
-    let png = '';
+    const svg = await exportNode.exportAsync({ format: 'SVG' });
+    if (chooseFormat(b64Length(svg.length)) === 'svg') return { b64: figma.base64Encode(svg), kind: 'svg' };
+    let png: Uint8Array = new Uint8Array();
     for (const s of PNG_SCALES) {
-      png = toB64(await exportNode.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: s } }));
-      if (png.length <= PNG_MAX_B64 || s === 0.5) break;
+      png = await exportNode.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: s } });
+      if (b64Length(png.length) <= PNG_MAX_B64 || s === 0.5) break;
     }
-    return { b64: png, kind: 'png' };
+    return { b64: figma.base64Encode(png), kind: 'png' };
   } catch (e) {
     console.log('[DG] export failed:', e);
     return null;

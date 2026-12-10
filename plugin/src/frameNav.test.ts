@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -122,11 +122,27 @@ describe('deleteConfirmText — confirmation de suppression', () => {
 
 // Bug réel (12/2026) : juste après une capture, le diff affichait 1 s un écran « Première
 // version » avant que l'image arrive. Tant qu'une image peut encore arriver : on attend.
+// L'image attend-elle vraiment ? On suit les rendus en route (main thread), pas une horloge :
+// avant, la pulsation durait 2 min après la capture, qu'un rendu soit en route ou non.
 describe('renderWaiting — attendre l’image ou dire qu’elle manque', () => {
-  const now = Date.parse('2026-12-09T15:00:00Z');
-  it('chargement en cours → attendre', () => expect(renderWaiting(false, '2026-01-01T00:00:00Z', now)).toBe(true));
-  it('version capturée il y a moins de 2 min → son image est en route', () => expect(renderWaiting(true, '2026-12-09T14:59:10Z', now)).toBe(true));
-  it('vieille version sans image → elle manque', () => expect(renderWaiting(true, '2026-12-09T14:50:00Z', now)).toBe(false));
+  it('chargement en cours → attendre', () => expect(renderWaiting(false, [], 'v1')).toBe(true));
+  it('rendu de cette version en route → attendre', () => expect(renderWaiting(true, ['v1'], 'v1')).toBe(true));
+  it('aucun rendu en route pour elle → elle manque', () => expect(renderWaiting(true, ['v2'], 'v1')).toBe(false));
+});
+
+// Accueil : « rien encore » (spinner), « vide » (premier lancement), « erreur », « prêt ».
+describe('homeState', () => {
+  const one = [v('v1', '2026-12-01')];
+  it('pas encore de réponse → chargement', () => expect(homeState(null, null)).toBe('loading'));
+  it('réponse vide → vide (premier lancement)', () => expect(homeState([], null)).toBe('empty'));
+  it('erreur sans données → erreur, jamais « premier lancement »', () => {
+    expect(homeState(null, 'Réseau')).toBe('error');
+    expect(homeState([], 'Réseau')).toBe('error');
+  });
+  it('des données (même si le rafraîchissement échoue) → prêt', () => {
+    expect(homeState(one, null)).toBe('ready');
+    expect(homeState(one, 'Réseau')).toBe('ready');
+  });
 });
 
 describe('nextValidation', () => {

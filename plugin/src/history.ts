@@ -27,7 +27,8 @@ function touched(v: Version, f: FrameFilter | null): FrameSummary[] {
 function markers(v: Version, f: FrameFilter | null): HistoryEntry[] {
   if (isFirst(v)) return [];
   const inF = (v.frames ?? []).filter(x => x.status === 'initial' && (!f || x.key === f.key));
-  const outF = (v.scope_out ?? []).filter(x => !f || x.id === f.id);
+  // Par clé (survit au couper-coller) ; par id pour les repères enregistrés avant la clé.
+  const outF = (v.scope_out ?? []).filter(x => !f || (x.key ? x.key === f.key : x.id === f.id));
   // Une seule ligne par capture. Ne plus suivre est un réglage (noté sur la frame) : jamais un repère.
   const text = [
     part(inF, 'Ajoutée', 'Ajoutées', 'au suivi'),

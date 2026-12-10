@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import type { MainToUI } from '../../types.js';
 import type { Version } from '../../store.js';
 import { useAppStore } from '../../useAppStore.js';
-import { defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames, nextValidation } from '../../frameNav.js';
+import { defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames, nextValidation, homeState } from '../../frameNav.js';
 import { historyEntries, iterationsOf, activeFilter, latestIteration, type FrameFilter } from '../../history.js';
 import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
@@ -67,10 +67,10 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const setFilter      = useAppStore(s => s.setFilter);
   const setTimeline    = useAppStore(s => s.setTimeline);
 
-  const [versions, setVersions] = useState<Version[]>([]);
+  // null = pas encore de réponse (ni cache, ni serveur). Un rechargement garde la liste affichée.
+  const [versions, setVersions] = useState<Version[] | null>(null);
   // Onglet choisi par l'utilisateur ; tant qu'il n'a rien choisi, défaut selon l'historique.
   const [tabChoice, setTab]     = useState<'frames' | 'versions' | null>(null);
-  const [loading,  setLoading]  = useState(true);
   const [err,      setErr]      = useState<string | null>(null);
   const [seen,     setSeen]     = useState<number | null>(null);
   // Liste des frames : gardée dans le store, elle survit au passage par l'écran de capture (jamais « 0 / 0 »).
@@ -82,27 +82,24 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const [toDelete, setToDelete] = useState<Version | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [delErr,   setDelErr]   = useState<string | null>(null);
-  // Garde anti-course « le frais gagne » : une réponse VERSION_CACHE (stale) arrivée
-  // après le fetch frais ne doit pas écraser l'affichage à jour.
-  const freshLoaded = useRef(false);
+  const shownAsset = useRef<string | null>(null);
 
   useEffect(() => {
-    setLoading(true);
-    freshLoaded.current = false;
+    // Autre historique : on repart de rien. Même historique (après une capture) : la liste reste.
+    if (shownAsset.current !== asset.id) { shownAsset.current = asset.id; setVersions(null); }
+    setErr(null);
     setSeen(seenAtOpen.get(asset.id) ?? null);
     // Rechargement de la timeline : le cache diff peut contenir des entrées d'un autre historique.
     clearDiffCache();
     send({ type: 'REQUEST_VERSION_CACHE', assetId: asset.id });
     api<{ versions: Version[]; branches: string[] }>(apiKey, `/api/versions/tree?asset_id=${asset.id}`)
       .then(d => {
-        freshLoaded.current = true;
         setVersions(d.versions ?? []);
         const top = Math.max(0, ...(d.versions ?? []).map(v => v.version_number));
         if (top > 0 && !seenAtOpen.has(asset.id)) send({ type: 'SWAP_SEEN', assetId: asset.id, versionNumber: top });
         send({ type: 'PERSIST_VERSION_CACHE', assetId: asset.id, versions: d.versions ?? [], branches: d.branches ?? ['main'] });
       })
-      .catch(e => setErr(messageOf(e)))
-      .finally(() => setLoading(false));
+      .catch(e => setErr(messageOf(e)));
   }, [apiKey, asset.id, reload]);
 
   // Ctrl+Entrée / ⌘+Entrée : Capturer (sauf sans frame suivie, ou boîte de dialogue ouverte).
@@ -120,15 +117,17 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
       const msg = e.data.pluginMessage as MainToUI;
       if (!msg) return;
       if (msg.type === 'SEEN') { if (msg.assetId === asset.id) { seenAtOpen.set(asset.id, msg.versionNumber); setSeen(msg.versionNumber); } return; }
-      if (msg.type !== 'VERSION_CACHE' || msg.assetId !== asset.id || freshLoaded.current) return;
-      setVersions(msg.versions);
-      setLoading(false);
+      // Le cache ne sert qu'à combler l'attente : il ne remplace jamais une liste déjà là (le frais gagne).
+      if (msg.type !== 'VERSION_CACHE' || msg.assetId !== asset.id) return;
+      setVersions(v => v ?? msg.versions);
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
   }, [asset.id]);
 
-  const visible = versions.filter(v => v.branch_name === branch);
+  const branchVersions = versions?.filter(v => v.branch_name === branch) ?? null;
+  const visible = branchVersions ?? [];
+  const state   = homeState(branchVersions, err);
   // Filtre sans puce visible (frame plus suivie, ou moins de 2 frames suivies) : ignoré.
   const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key));
   const entries = historyEntries(visible, active);
@@ -173,7 +172,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         ? <SinceVisitCard since={since} apiKey={apiKey} onOpen={() => openDiff(since.to, null)} />
         : latest && <SummaryCard version={latest} onOpen={() => openDiff(latest, null)} />}
 
-      {visible.length > 0 ? (
+      {visible.length > 0 && (
         <div role="tablist" aria-label="Affichage" class="mx-3 mt-3 p-0.5 flex gap-0.5 rounded-full bg-dg-raised border border-dg-border flex-shrink-0">
           {HOME_TABS.map((t, i) => (
             <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="home-panel" tabIndex={tab === t ? 0 : -1}
@@ -182,27 +181,28 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
               onClick={() => setTab(t)}>{t === 'frames' ? 'Frames' : 'Toutes les versions'}</button>
           ))}
         </div>
-      ) : !loading && (
-        // Premier lancement : dire en une phrase ce que fait le plugin et comment démarrer.
-        <div class="mx-3 mt-3 p-3.5 rounded-dg bg-dg-accent-soft border border-dg-accent-line flex-shrink-0">
-          <p class="flex items-center gap-1.5 text-[13px] font-semibold"><span class="text-dg-accent-text"><IconSparkle size={14} /></span> Ton design a maintenant une mémoire</p>
-          <p class="text-[12px] text-dg-text-2 mt-1 leading-snug">
-            Choisis les frames à suivre, puis capture. Chaque capture où le design change devient une itération.
-          </p>
-        </div>
       )}
 
       <div class="flex-1 overflow-y-auto" data-scroll-area {...(visible.length > 0 ? { id: 'home-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}` } : {})}>
         {err && <p role="alert" class="text-dg-danger text-[11px] p-3">{err}</p>}
-        {tab === 'frames' || visible.length === 0
-          ? <FramesPanel versions={visible} onOpen={openFrame} />
-          : loading
-            ? <Spinner />
+        {state === 'empty' && (
+          // Premier lancement : dire en une phrase ce que fait le plugin et comment démarrer.
+          <div class="mx-3 mt-3 p-3.5 rounded-dg bg-dg-accent-soft border border-dg-accent-line flex-shrink-0">
+            <p class="flex items-center gap-1.5 text-[13px] font-semibold"><span class="text-dg-accent-text"><IconSparkle size={14} /></span> Ton design a maintenant une mémoire</p>
+            <p class="text-[12px] text-dg-text-2 mt-1 leading-snug">
+              Choisis les frames à suivre, puis capture. Chaque capture où le design change devient une itération.
+            </p>
+          </div>
+        )}
+        {state === 'loading'
+          ? <Spinner />
+          : tab === 'frames' || visible.length === 0
+            ? <FramesPanel versions={visible} onOpen={openFrame} />
             : (
               <>
                 {chips.length > 1 && (
                   <div class="flex gap-1 pl-3 pt-3 pb-1 overflow-x-auto scroll-fade" role="group" aria-label="Filtrer par frame">
-                    <FilterChip on={!active} label="Toutes" onClick={() => setFilter(null)} />
+                    {/* Pas de puce « Toutes » : elle brouillait. */}
                     {chips.map(f => <FilterChip key={f.key} on={active?.key === f.key} label={f.name}
                       onClick={() => setFilter({ key: f.key, id: f.id, name: f.name })} />)}
                   </div>

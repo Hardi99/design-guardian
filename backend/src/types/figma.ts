@@ -183,5 +183,5 @@ export interface DeltaJSON {
   // Page-centric : frames entrées/sorties du PÉRIMÈTRE de suivi entre deux checkpoints.
   // JAMAIS confondues avec added/removed — le design n'a pas changé, le périmètre si.
   scopeIn?:  Array<{ id: string; name: string }>;
-  scopeOut?: Array<{ id: string; name: string; deleted?: true }>; // deleted : plus sur la page (sinon décochée)
+  scopeOut?: Array<{ id: string; key?: string; name: string; deleted?: true }>; // key = dg_id || id (absente avant 2026-12-10) ; deleted : plus sur la page
 }

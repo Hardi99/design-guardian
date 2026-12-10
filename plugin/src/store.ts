@@ -14,7 +14,7 @@ export interface Version {
   author_name: string | null; author_avatar_url: string | null;
   frames?: FrameSummary[] | null; // page-centric : résumé par frame (/tree)
   total_changes?: number | null;                        // null/absent = version ancienne sans analyse
-  scope_out?: Array<{ id: string; name: string; deleted?: boolean }> | null; // sorties du suivi (deleted : plus sur la page)
+  scope_out?: Array<{ id: string; key?: string; name: string; deleted?: boolean }> | null; // sorties du suivi (key = dg_id || id ; deleted : plus sur la page)
 }
 
 export type Screen = 'loading' | 'home' | 'frameHistory' | 'checkpoint' | 'diff'
@@ -43,6 +43,8 @@ interface AppData {
   timeline:     Version[]   // versions de la page (ancien→récent) : historique d'une frame, avec ses repères
   splitOffer:   { here: string[]; elsewhere: string[] } | null // projet partagé avec d'autres fichiers (cf. fileSplit.ts)
   framesList:   FramesList | null // dernière liste des frames de la page reçue de Figma ; null = pas encore reçue
+  selection:    string[]    // frames sélectionnées dans Figma (clés) : mises en avant dans la liste
+  rendering:    string[]    // versions dont un rendu est en route dans Figma (cf. main.ts) : l'aperçu pulse
 }
 
 export type FramesList = Omit<Extract<MainToUI, { type: 'FRAMES_LIST' }>, 'type'>
@@ -62,6 +64,8 @@ export interface AppState extends AppData {
   setSiblings:    (v: Version[])                          => void
   setSplitOffer:  (o: AppData['splitOffer'])              => void
   setFramesList:  (l: FramesList)                         => void
+  setRendering:   (ids: string[])                         => void
+  setSelection:   (keys: string[])                        => void
   setFrame:       (f: AppData['frame'])                   => void
   setFilter:      (f: AppData['filter'])                  => void
   setTab:         (t: AppData['tab'])                     => void
@@ -91,6 +95,8 @@ export const INITIAL_STATE: AppData = {
   timeline:     [],
   splitOffer:   null,
   framesList:   null,
+  rendering:    [],
+  selection:    [],
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -106,7 +112,10 @@ export const appStore = createStore<AppState>()((set) => ({
   // Changer d'asset réinitialise la branche : les branches sont PAR-asset, pas
   // globales. Sans ça, un nouvel asset hérite de la branche de l'ancien (bug fantôme).
   // …et la frame : elle appartient à l'asset précédent.
-  setAsset:       (asset)                  => set({ asset, branch: 'main', frame: null, filter: null, tab: null }),
+  // Même historique (mis à jour après une capture) : la vue ne bouge pas. Autre historique : on repart de zéro.
+  setAsset:       (asset)                  => set(st => (asset && st.asset?.id === asset.id
+    ? { asset }
+    : { asset, branch: 'main', frame: null, filter: null, tab: null })),
   setBranch:      (branch)                 => set({ branch }),
   setSnapshot:    (snapshot, renderSvgB64, renderKind) => set({ snapshot, renderSvgB64, renderKind }),
   setInitErr:     (initErr)                => set({ initErr }),
@@ -114,6 +123,8 @@ export const appStore = createStore<AppState>()((set) => ({
   setSiblings:    (siblings)               => set({ siblings }),
   setSplitOffer:  (splitOffer)             => set({ splitOffer }),
   setFramesList:  (framesList)             => set({ framesList }),
+  setRendering:   (rendering)              => set({ rendering }),
+  setSelection:   (selection)              => set({ selection }),
   setFrame:       (frame)                  => set({ frame }),
   setFilter:      (filter)                 => set({ filter }),
   setTab:         (tab)                    => set({ tab }),
