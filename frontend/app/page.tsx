@@ -206,7 +206,10 @@ export default function Home() {
                 <span className="font-medium">Design Guardian</span>
               </div>
               <p className="text-sm text-muted-foreground">
-                © 2025 Design Guardian. Projet M2.
+                © 2026 Design Guardian ·{' '}
+                <a href="/mentions-legales" className="hover:text-foreground">Mentions légales</a> ·{' '}
+                <a href="/privacy" className="hover:text-foreground">Confidentialité</a> ·{' '}
+                <a href="/terms" className="hover:text-foreground">CGU</a>
               </p>
             </div>
           </div>
