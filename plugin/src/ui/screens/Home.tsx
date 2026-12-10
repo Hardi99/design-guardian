@@ -202,9 +202,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
               <>
                 {chips.length > 1 && (
                   <div class="flex gap-1 pl-3 pt-3 pb-1 overflow-x-auto scroll-fade" role="group" aria-label="Filtrer par frame">
-                    <FilterChip on={!active} label="Toutes" onClick={() => setFilter(null)} />
+                    {/* Pas de puce « Toutes » (elle brouillait) : une puce filtre, un 2e clic retire le filtre. */}
                     {chips.map(f => <FilterChip key={f.key} on={active?.key === f.key} label={f.name}
-                      onClick={() => setFilter({ key: f.key, id: f.id, name: f.name })} />)}
+                      onClick={() => setFilter(active?.key === f.key ? null : { key: f.key, id: f.id, name: f.name })} />)}
                   </div>
                 )}
                 {active && entries.length === 0 ? (
