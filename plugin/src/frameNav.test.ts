@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, summaryCardLabel, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -73,16 +73,6 @@ describe('defaultHomeTab', () => {
   });
 });
 
-describe('summaryCardLabel', () => {
-  it("annonce le résumé IA aux lecteurs d'écran", () => {
-    expect(summaryCardLabel({ ...v('v3', '2026-09-01'), version_number: 3, ai_summary: 'Le bouton passe au vert.' }))
-      .toBe('Dernière itération, #3 — Le bouton passe au vert.');
-  });
-  it('sans résumé → seulement la version', () => {
-    expect(summaryCardLabel({ ...v('v3', '2026-09-01'), version_number: 3, ai_summary: null }))
-      .toBe('Dernière itération, #3');
-  });
-});
 
 describe('sinceLastVisit — « Depuis ta dernière visite »', () => {
   const at = (n: number, author: string, frames: Array<[string, 'initial' | 'modified' | 'unchanged']>) =>

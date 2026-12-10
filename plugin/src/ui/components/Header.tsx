@@ -18,13 +18,8 @@ export function Header({ title, subtitle, onBack, right }: {
 }
 
 // Team est abandonné (arbitrage 2026-09-07) : tout plan payant s'affiche « Pro ».
-// Pro = simple étiquette (rien à faire au clic, donc pas un bouton) ; Free = invitation à passer Pro.
-export function PlanBadge({ plan, onUpgrade }: { plan: Plan; onUpgrade: () => void }) {
-  if (plan !== 'free') return (
-    <span class="chip bg-dg-gradient text-dg-on-accent" aria-label="Plan Pro."><IconStar /> Pro</span>
-  );
-  return (
-    <button class="chip border border-dg-accent-line text-dg-accent-text hover:bg-dg-accent-soft transition-colors"
-      aria-label="Plan Free. Passer à Pro." onClick={onUpgrade}>Free · Passer Pro</button>
-  );
+// Free : rien dans l'en-tête tant que Pro n'apporte pas d'avantage réel (l'offre reste dans le menu ⋯).
+export function PlanBadge({ plan }: { plan: Plan }) {
+  if (plan === 'free') return null;
+  return <span class="chip bg-dg-gradient text-dg-on-accent" aria-label="Plan Pro."><IconStar /> Pro</span>;
 }
