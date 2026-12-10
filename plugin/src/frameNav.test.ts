@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, captureAfterRestore, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, captureAfterRestore, restoreTarget, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -184,4 +184,12 @@ describe('captureAfterRestore', () => {
   it('au moins une frame restaurée → capture portant le numéro restauré', () =>
     expect(captureAfterRestore(2, 3)).toEqual({ type: 'REQUEST_SNAPSHOT', restoredFrom: 3 }));
   it('rien de restauré → pas de capture', () => expect(captureAfterRestore(0, 3)).toBeNull());
+});
+
+// Restaurer remet ce qu'on regarde : « Avant » → l'itération précédente, « Après » → celle-ci.
+describe('restoreTarget', () => {
+  const cur = { id: 'v7', version_number: 7 }, prev = { id: 'v6', version_number: 6 };
+  it('vue Après → l’itération ouverte', () => expect(restoreTarget(false, cur, prev)).toEqual(cur));
+  it('vue Avant → l’itération précédente', () => expect(restoreTarget(true, cur, prev)).toEqual(prev));
+  it('vue Avant sans précédente → rien à restaurer', () => expect(restoreTarget(true, cur, null)).toBeNull());
 });

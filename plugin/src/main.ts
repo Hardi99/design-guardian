@@ -119,7 +119,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       await storing;
       break;
     case 'DISCARD_HISTORY_COPIES': await discardPendingCopies(); break;
-    case 'RESTORE_TO_FIGMA':  await handleRestoreToFigma(msg.versionId, msg.snapshot, msg.render_svg_b64); break;
+    case 'RESTORE_TO_FIGMA':  await handleRestoreToFigma(msg.versionId, msg.snapshot, msg.render_svg_b64, msg.frameKey); break;
     case 'PERSIST_STATE':
       await figma.clientStorage.setAsync('dg_cache_' + msg.fileKey, { apiKey: msg.apiKey, plan: msg.plan, assets: msg.assets });
       break;
@@ -526,8 +526,7 @@ function tryRestoreFromClone(versionId: string): boolean {
     } else {
       figma.currentPage.appendChild(fresh);
     }
-    figma.currentPage.selection = [fresh];
-    figma.viewport.scrollAndZoomIntoView([fresh]);
+    figma.currentPage.selection = [fresh]; // pas de recentrage : la vue du designer ne bouge pas
     return true;
   } catch (e) {
     console.log('[DG] restore par clone échec → repli', e);
@@ -535,9 +534,9 @@ function tryRestoreFromClone(versionId: string): boolean {
   }
 }
 
-async function handleRestoreToFigma(versionId: string | undefined, snapshot: FigmaSnapshot, renderSvgB64?: string): Promise<void> {
+async function handleRestoreToFigma(versionId: string | undefined, snapshot: FigmaSnapshot, renderSvgB64?: string, frameKey?: string): Promise<void> {
   if (renderSvgB64 && renderSvgB64.startsWith('iVBO')) renderSvgB64 = undefined; // PNG → pas de createNodeFromSvg
-  if (snapshot.root.type === 'PAGE') { await restorePage(versionId ?? '', snapshot); return; }
+  if (snapshot.root.type === 'PAGE') { await restorePage(versionId ?? '', snapshot, frameKey); return; }
   await ensurePagesLoaded(); // dynamic-page : le clone d'historique vit sur dg/_history
   // 0. Restore LOSSLESS par clone d'historique (primaire). Repli sur la suite si absent.
   if (versionId && tryRestoreFromClone(versionId)) {
@@ -604,7 +603,6 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
     figma.commitUndo();
     // Selection + zoom are cosmetic — don't fail the restore if they throw
     try { figma.currentPage.selection = [newNode]; } catch {}
-    try { figma.viewport.scrollAndZoomIntoView([newNode]); } catch {}
     send({ type: 'RESTORE_COMPLETE', applied: 1, skipped: 0 });
   } catch (e) {
     fail("La restauration n'a pas pu aller au bout. Si une partie du design a changé, Ctrl+Z l'annule.", e);
@@ -808,14 +806,14 @@ async function restoreFromCopy(hist: PageNode, page: PageNode, copyId: string, l
 
 // Checkpoint d'une page : chaque frame de la version revient à l'identique depuis sa copie,
 // sinon par réapplication des valeurs. Restaurer ne supprime jamais rien.
-async function restorePage(versionId: string, snapshot: FigmaSnapshot): Promise<void> {
+async function restorePage(versionId: string, snapshot: FigmaSnapshot, onlyKey?: string): Promise<void> {
   const page = figma.root.children.find(p => p.id === snapshot.figmaNodeId);
   if (!page) { fail('La page de cette itération n\'existe plus.'); return; }
   if (page.id !== figma.currentPage.id) await figma.setCurrentPageAsync(page);
   const hist = await historyPage(false);
   // Frames des sections comprises, et les sections elles-mêmes (historiques où une section était suivie).
   const live = new Map(pageFrames(page.children, true).map(n => [frameKey(n as unknown as TrackableNode), n]));
-  const steps = planPageRestore(snapshot.root.children ?? [], hist ? readHistoryFrames(hist) : [], versionId, live);
+  const steps = planPageRestore(snapshot.root.children ?? [], hist ? readHistoryFrames(hist) : [], versionId, live, onlyKey);
   let exact = 0, partial = 0, missing = 0;
   const restored: SceneNode[] = [];
   for (const step of steps) {
@@ -830,7 +828,7 @@ async function restorePage(versionId: string, snapshot: FigmaSnapshot): Promise<
     } catch (e) { console.warn('[DG] restore: frame sautée', step.snap.id, e); missing++; }
   }
   figma.commitUndo();
-  if (restored.length) { page.selection = restored; figma.viewport.scrollAndZoomIntoView(restored); }
+  if (restored.length) page.selection = restored; // pas de recentrage : la vue du designer ne bouge pas
   send({ type: 'RESTORE_COMPLETE', applied: exact + partial, skipped: missing, mode: 'frames', exact, partial, missing });
 }
 

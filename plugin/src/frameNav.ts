@@ -122,3 +122,9 @@ export function captureOutcome(res: { unchanged?: boolean; since?: number; versi
 export function captureAfterRestore(applied: number, versionNumber: number): Extract<UIToMain, { type: 'REQUEST_SNAPSHOT' }> | null {
   return applied > 0 ? { type: 'REQUEST_SNAPSHOT', restoredFrom: versionNumber } : null;
 }
+
+/** Itération que « Restaurer » remet : celle qu'on regarde. Vue « Avant » → la précédente
+ *  (rien s'il n'y en a pas), vue « Après » → l'itération ouverte. */
+export function restoreTarget<T>(beforeMode: boolean, current: T, prev: T | null): T | null {
+  return beforeMode ? prev : current;
+}

@@ -4,7 +4,7 @@ import type { FigmaSnapshot, RestorationDelta } from '../../types.js';
 import { useAppStore } from '../../useAppStore.js';
 import { appStore } from '../../store.js';
 import type { Version } from '../../store.js';
-import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab, captureAfterRestore } from '../../frameNav.js';
+import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab, captureAfterRestore, restoreTarget } from '../../frameNav.js';
 import type { FrameSummary } from '../../frameNav.js';
 import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
@@ -133,7 +133,7 @@ export function useCycleStatus(dispatch: (a: DiffAction) => void, apiKey: string
   }, [apiKey, versionId, status]);
 }
 
-export function useApplyToFigma(dispatch: (a: DiffAction) => void, apiKey: string, versionId: string, renderUrl: string | null, renderKind: 'svg' | 'png' | null, delta: RestorationDelta | null) {
+export function useApplyToFigma(dispatch: (a: DiffAction) => void, apiKey: string, versionId: string, renderUrl: string | null, renderKind: 'svg' | 'png' | null, delta: RestorationDelta | null, frameKey?: string) {
   return useCallback(async () => {
     dispatch({ type: 'APPLY_START' });
     try {
@@ -141,9 +141,9 @@ export function useApplyToFigma(dispatch: (a: DiffAction) => void, apiKey: strin
       const renderSvg = (renderKind === 'svg' && renderUrl)
         ? await fetch(renderUrl).then(r => r.text()).then(t => btoa(unescape(encodeURIComponent(t)))).catch(() => undefined)
         : undefined;
-      send({ type: 'RESTORE_TO_FIGMA', versionId, snapshot, render_svg_b64: renderSvg, delta: delta ?? undefined });
+      send({ type: 'RESTORE_TO_FIGMA', versionId, snapshot, render_svg_b64: renderSvg, delta: delta ?? undefined, frameKey });
     } catch (e) { dispatch({ type: 'APPLY_ERROR', err: messageOf(e) }); }
-  }, [apiKey, versionId, renderUrl, renderKind, delta]);
+  }, [apiKey, versionId, renderUrl, renderKind, delta, frameKey]);
 }
 
 // Ouvre l'onglet de la frame d'où l'on vient (frame, filtre) si l'itération la touche, sinon la 1re.
@@ -194,10 +194,19 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [prevV, nextV]);
 
+  // Restaurer remet ce qu'on regarde : l'itération (Après) ou la précédente (Avant) ; dans l'onglet
+  // d'une frame, cette frame seule.
+  const prevVersion = state.data?.prev_version ?? null;
+  const target = restoreTarget(beforeMode, version, prevVersion);
+  const restoreFrame = tabs.length > 0 && tab ? tab : null;
   useDiffLoader(dispatch, apiKey, version.id);
-  useRestoreListener(dispatch, version.version_number);
+  useRestoreListener(dispatch, target?.version_number ?? version.version_number);
   const cycleStatus  = useCycleStatus(dispatch, apiKey, version.id, state.status);
-  const applyToFigma = useApplyToFigma(dispatch, apiKey, version.id, state.data?.render_url ?? null, state.data?.render_kind ?? null, (state.data?.version.analysis_json ?? null) as RestorationDelta | null);
+  const applyToFigma = useApplyToFigma(dispatch, apiKey, target?.id ?? version.id,
+    (beforeMode ? state.data?.prev_render_url : state.data?.render_url) ?? null,
+    (beforeMode ? state.data?.prev_render_kind : state.data?.render_kind) ?? null,
+    (beforeMode ? null : (state.data?.version.analysis_json ?? null)) as RestorationDelta | null, // delta : secours hors page seulement
+    restoreFrame?.key);
 
   // Retour à l'historique de la frame si on vient de là, sinon à l'accueil.
   const goBack = useCallback(() => { send({ type: 'RESIZE', width: 400, height: 600 }); setTab(null); setScreen(appStore.getState().frame ? 'frameHistory' : 'home'); }, []);
@@ -224,7 +233,7 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
   const canvasFrame  = beforeMode ? data?.prev_frame         : data?.current_frame;
   const canvasSource = beforeMode ? data?.prev_render_source : data?.render_source;
   const ok = status === 'approved';
-  const canRestore = !!data; // Restaurer agit toujours sur la page entière, quel que soit l'onglet
+  const canRestore = !!data && !!target;
 
   return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text">
@@ -253,8 +262,8 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
         {canRestore && !confirmingRestore && (
           <button onClick={() => dispatch({ type: 'ASK_RESTORE' })} disabled={applyingToFigma}
             class="btn-primary py-1 px-3 flex items-center gap-1.5 flex-shrink-0"
-            aria-label="Restaurer cette itération sur le canvas Figma">
-            <IconRestore /> {applyingToFigma ? 'Restauration…' : 'Restaurer'}
+            aria-label={`Restaurer l'itération #${target!.version_number} sur le canvas Figma`}>
+            <IconRestore /> {applyingToFigma ? 'Restauration…' : `Restaurer #${target!.version_number}`}
           </button>
         )}
       </div>
@@ -262,7 +271,9 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
       {canRestore && confirmingRestore && (
         <div role="alertdialog" aria-labelledby="restore-q" class="px-3 py-2.5 border-b border-dg-border bg-dg-accent-soft flex items-center gap-2 flex-shrink-0">
           <p id="restore-q" class="flex-1 text-[12px] leading-snug">
-            Remplacer <strong>toutes les frames suivies</strong> de la page{tabs.length > 1 && tab ? <> (pas seulement « {tab.name} »)</> : null} par l'<strong>itération #{version.version_number}</strong> ? Les itérations suivantes restent dans l'historique.
+            {restoreFrame
+              ? <>Remettre <strong>« {restoreFrame.name} »</strong> comme dans l'<strong>itération #{target!.version_number}</strong> ? Les autres frames ne bougent pas.</>
+              : <>Remplacer <strong>toutes les frames suivies</strong> de la page par l'<strong>itération #{target!.version_number}</strong> ?</>} Les itérations suivantes restent dans l'historique.
           </p>
           <button class="btn-secondary py-1 px-3" onClick={() => dispatch({ type: 'CANCEL_RESTORE' })}>Annuler</button>
           <button class="btn-primary py-1 px-3" autoFocus onClick={applyToFigma}>Restaurer</button>
