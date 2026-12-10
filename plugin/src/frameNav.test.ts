@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
+import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, captureAfterRestore, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -177,4 +177,11 @@ describe('captureOutcome', () => {
     const version = v('v6', '2026-12-09');
     expect(captureOutcome({ version })).toEqual({ kind: 'saved', version });
   });
+});
+
+// Une restauration devient une itération, capturée tout de suite et marquée « Restauration de #N ».
+describe('captureAfterRestore', () => {
+  it('au moins une frame restaurée → capture portant le numéro restauré', () =>
+    expect(captureAfterRestore(2, 3)).toEqual({ type: 'REQUEST_SNAPSHOT', restoredFrom: 3 }));
+  it('rien de restauré → pas de capture', () => expect(captureAfterRestore(0, 3)).toBeNull());
 });

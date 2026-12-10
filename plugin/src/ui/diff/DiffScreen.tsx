@@ -4,7 +4,7 @@ import type { FigmaSnapshot, RestorationDelta } from '../../types.js';
 import { useAppStore } from '../../useAppStore.js';
 import { appStore } from '../../store.js';
 import type { Version } from '../../store.js';
-import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab } from '../../frameNav.js';
+import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab, captureAfterRestore } from '../../frameNav.js';
 import type { FrameSummary } from '../../frameNav.js';
 import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
@@ -97,7 +97,7 @@ export function buildRestoreMsg(msg: { applied?: number; skipped?: number; mode?
   return undefined; // legacy: le reducer construit le message depuis applied+skipped
 }
 
-export function useRestoreListener(dispatch: (a: DiffAction) => void) {
+export function useRestoreListener(dispatch: (a: DiffAction) => void, versionNumber: number) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const handler = (e: MessageEvent) => {
@@ -105,6 +105,9 @@ export function useRestoreListener(dispatch: (a: DiffAction) => void) {
       if (msg?.type === 'ERROR') { dispatch({ type: 'APPLY_FAILED' }); return; }
       if (!msg || msg.type !== 'RESTORE_COMPLETE') return;
       dispatch({ type: 'APPLY_COMPLETE', applied: msg.applied ?? 0, skipped: msg.skipped, restoreMsg: buildRestoreMsg(msg) });
+      // La restauration devient une itération, capturée tout de suite (écran de capture → résultat).
+      const capture = captureAfterRestore(msg.applied ?? 0, versionNumber);
+      if (capture) { send({ type: 'RESIZE', width: 400, height: 600 }); send(capture); }
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => dispatch({ type: 'CLEAR_MSG' }), 4000);
     };
@@ -113,7 +116,7 @@ export function useRestoreListener(dispatch: (a: DiffAction) => void) {
       window.removeEventListener('message', handler);
       if (timerRef.current !== null) clearTimeout(timerRef.current);
     };
-  }, []);
+  }, [versionNumber]);
 }
 
 export function useCycleStatus(dispatch: (a: DiffAction) => void, apiKey: string, versionId: string, status: Version['status']) {
@@ -192,7 +195,7 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
   }, [prevV, nextV]);
 
   useDiffLoader(dispatch, apiKey, version.id);
-  useRestoreListener(dispatch);
+  useRestoreListener(dispatch, version.version_number);
   const cycleStatus  = useCycleStatus(dispatch, apiKey, version.id, state.status);
   const applyToFigma = useApplyToFigma(dispatch, apiKey, version.id, state.data?.render_url ?? null, state.data?.render_kind ?? null, (state.data?.version.analysis_json ?? null) as RestorationDelta | null);
 

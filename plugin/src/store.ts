@@ -34,6 +34,7 @@ interface AppData {
   snapshot:     FigmaSnapshot | null
   renderSvgB64: string | undefined
   renderKind:   'svg' | 'png' | undefined
+  restoredFrom: number | undefined // capture en cours lancée par une restauration (numéro restauré)
   initErr:      string | null
   diffVersion:  Version | null
   siblings:     Version[]   // versions de la branche courante (ordre ancien→récent) pour la nav ◀▶ du diff
@@ -58,7 +59,7 @@ export interface AppState extends AppData {
   setAssets:      (a: Asset[])                             => void
   setAsset:       (a: Asset | null)                       => void
   setBranch:      (b: string)                             => void
-  setSnapshot:    (s: FigmaSnapshot | null, svg?: string, kind?: 'svg' | 'png') => void
+  setSnapshot:    (s: FigmaSnapshot | null, svg?: string, kind?: 'svg' | 'png', restoredFrom?: number) => void
   setInitErr:     (e: string | null)                      => void
   setDiffVersion: (v: Version | null)                     => void
   setSiblings:    (v: Version[])                          => void
@@ -86,6 +87,7 @@ export const INITIAL_STATE: AppData = {
   snapshot:     null,
   renderSvgB64: undefined,
   renderKind:   undefined,
+  restoredFrom: undefined,
   initErr:      null,
   diffVersion:  null,
   siblings:     [],
@@ -117,7 +119,7 @@ export const appStore = createStore<AppState>()((set) => ({
     ? { asset }
     : { asset, branch: 'main', frame: null, filter: null, tab: null })),
   setBranch:      (branch)                 => set({ branch }),
-  setSnapshot:    (snapshot, renderSvgB64, renderKind) => set({ snapshot, renderSvgB64, renderKind }),
+  setSnapshot:    (snapshot, renderSvgB64, renderKind, restoredFrom) => set({ snapshot, renderSvgB64, renderKind, restoredFrom }),
   setInitErr:     (initErr)                => set({ initErr }),
   setDiffVersion: (diffVersion)            => set({ diffVersion }),
   setSiblings:    (siblings)               => set({ siblings }),
