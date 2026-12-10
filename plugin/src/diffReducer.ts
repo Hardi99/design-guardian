@@ -1,3 +1,4 @@
+import { plural } from './utils.js';
 import type { Version } from './store.js'
 
 // ─── Types données ────────────────────────────────────────────────────────────
@@ -95,7 +96,7 @@ export function diffReducer(state: DiffState, action: DiffAction): DiffState {
     case 'APPLY_START':    return { ...state, confirmingRestore: false, applyingToFigma: true, restoreMsg: null }
     case 'APPLY_COMPLETE': return {
       ...state, applyingToFigma: false,
-      restoreMsg: action.restoreMsg ?? `✓ ${action.applied} nœud(s) restauré(s)${action.skipped ? ` · ${action.skipped} ignoré(s)` : ''}`,
+      restoreMsg: action.restoreMsg ?? `✓ ${plural(action.applied, 'calque restauré', 'calques restaurés')}${action.skipped ? ` · ${plural(action.skipped, 'ignoré')}` : ''}`,
     }
     case 'APPLY_ERROR':    return { ...state, applyingToFigma: false, err: action.err }
     case 'APPLY_FAILED':   return { ...state, applyingToFigma: false }

@@ -35,9 +35,9 @@ export class OpenAIService {
         max_tokens: 250,
       });
 
-      return response.choices[0]?.message?.content?.trim() ?? this.generateFallback(delta, authorName);
+      return response.choices[0]?.message?.content?.trim() ?? this.generateFallback(delta);
     } catch {
-      return this.generateFallback(delta, authorName);
+      return this.generateFallback(delta);
     }
   }
 
@@ -66,7 +66,7 @@ export class OpenAIService {
       lines.push(`\nÉléments supprimés : ${ranked.removed.map(n => `"${n.nodeName}"`).join(', ')}`);
     }
     if (ranked.minorCount > 0) {
-      lines.push(`\nAjustements mineurs (sous-perceptuels) : ${ranked.minorCount} élément(s) — à mentionner groupés.`);
+      lines.push(`\nAjustements mineurs (sous-perceptuels) : ${ranked.minorCount} calque${ranked.minorCount > 1 ? 's' : ''} — à mentionner groupés.`);
     }
 
     lines.push(
@@ -77,11 +77,17 @@ export class OpenAIService {
     return lines.join('\n');
   }
 
-  private generateFallback(delta: DeltaJSON, authorName: string): string {
+  /** Sans IA : « 2 calques modifiés, 1 ajouté. » (l'auteur est déjà sur la ligne de l'itération). */
+  private generateFallback(delta: DeltaJSON): string {
     const parts: string[] = [];
-    if (delta.modified.length > 0) parts.push(`${delta.modified.length} élément(s) modifié(s)`);
-    if (delta.added.length > 0) parts.push(`${delta.added.length} élément(s) ajouté(s)`);
-    if (delta.removed.length > 0) parts.push(`${delta.removed.length} élément(s) supprimé(s)`);
-    return `@${authorName} — ${parts.join(', ')}.`;
+    const add = (n: number, verb: string) => {
+      if (n === 0) return;
+      const s = n > 1 ? 's' : '';
+      parts.push(parts.length === 0 ? `${n} calque${s} ${verb}${s}` : `${n} ${verb}${s}`);
+    };
+    add(delta.modified.length, 'modifié');
+    add(delta.added.length, 'ajouté');
+    add(delta.removed.length, 'supprimé');
+    return `${parts.join(', ')}.`;
   }
 }

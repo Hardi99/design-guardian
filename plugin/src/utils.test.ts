@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { timeAgo, decodeBase64Utf8 } from './utils.js'
+import { timeAgo, decodeBase64Utf8, plural } from './utils.js'
 
 const NOW = new Date('2026-05-25T12:00:00Z').getTime()
 const ago = (ms: number) => new Date(NOW - ms).toISOString()
@@ -52,3 +52,13 @@ describe('decodeBase64Utf8', () => {
     expect(decodeBase64Utf8(b64(svg))).toBe(svg)
   })
 })
+
+// Jamais « (s) » à l'écran : le nombre décide.
+describe('plural', () => {
+  it('singulier jusqu’à 1, pluriel au-delà', () => {
+    expect(plural(0, 'modifié')).toBe('0 modifié');
+    expect(plural(1, 'modifié')).toBe('1 modifié');
+    expect(plural(4, 'déplacé avec son groupe', 'déplacés avec leur groupe')).toBe('4 déplacés avec leur groupe');
+    expect(plural(2, 'historique')).toBe('2 historiques');
+  });
+});

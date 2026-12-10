@@ -34,3 +34,8 @@ export function timeAgo(iso: string): string {
   const h = Math.floor(m / 60)
   return h < 24 ? `il y a ${h}h` : `il y a ${Math.floor(h / 24)}j`
 }
+
+/** « 1 modifié », « 3 modifiés » : jamais « (s) » à l'écran. Pluriel par défaut = mot + s. */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n > 1 ? many : one}`;
+}

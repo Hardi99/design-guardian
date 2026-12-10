@@ -32,7 +32,7 @@ describe('formatChange', () => {
   });
   it('parent → text (déplacé dans un autre calque)', () => {
     expect(formatChange(ch({ property: 'parent', oldValue: 'Frame 14061', newValue: 'Home' })))
-      .toEqual({ kind: 'text', label: 'Parent', from: 'Frame 14061', to: 'Home' });
+      .toEqual({ kind: 'text', label: 'Déplacé dans', from: 'Frame 14061', to: 'Home' });
   });
   it('opacity → %', () => {
     expect(formatChange(ch({ property: 'opacity', oldValue: 1, newValue: 0.5 })))
@@ -91,18 +91,18 @@ describe('formatChange — trous de détection', () => {
     expect(f('fill.image', 'h1', 'h2', 'image remplacée')).toEqual({ kind: 'generic', label: 'Image', detail: 'image remplacée' });
   });
   it('contours : nombre, couleur indexée, visibilité', () => {
-    expect(f('strokes', '0 stroke(s)', '1 stroke(s)', '0 → 1')).toEqual({ kind: 'generic', label: 'Contour', detail: '0 → 1' });
+    expect(f('strokes', '0 stroke(s)', '1 stroke(s)', '0 → 1')).toEqual({ kind: 'generic', label: 'Nombre de contours', detail: '0 → 1' });
     expect(f('stroke[1]', '#FF0000', '#00FF00')).toEqual({ kind: 'color', label: 'Contour', from: '#FF0000', to: '#00FF00' });
     expect(f('stroke.visible', true, false)).toEqual({ kind: 'visibility', label: 'Contour', visible: false });
   });
   it('ombre : décalage, type, étalement', () => {
     expect(f('effect.offset', '(0, 2)', '(0, 6)')).toEqual({ kind: 'text', label: 'Ombre', from: '(0, 2)', to: '(0, 6)' });
-    expect(f('effect[1].type', 'DROP_SHADOW', 'INNER_SHADOW').label).toBe('Ombre');
-    expect(f('effect.spread', 0, 4, '+4.00px')).toEqual({ kind: 'generic', label: 'Ombre', detail: '+4.00px' });
+    expect(f('effect[1].type', 'DROP_SHADOW', 'INNER_SHADOW')).toEqual({ kind: 'text', label: 'Effet', from: 'Ombre portée', to: 'Ombre intérieure' });
+    expect(f('effect.spread', 0, 4, '+4.00px')).toEqual({ kind: 'generic', label: 'Étendue de l’ombre', detail: '0 → 4 px' });
   });
   it('auto-layout', () => {
     expect(f('layoutMode', 'HORIZONTAL', 'VERTICAL').label).toBe('Direction');
-    expect(f('itemSpacing', 8, 12, '+4.00px')).toEqual({ kind: 'generic', label: 'Espacement', detail: '+4.00px' });
+    expect(f('itemSpacing', 8, 12, '+4.00px')).toEqual({ kind: 'generic', label: 'Espacement', detail: '8 → 12 px' });
     expect(f('padding', '8/16/8/16', '12/16/8/16')).toEqual({ kind: 'text', label: 'Marges intérieures', from: '8/16/8/16', to: '12/16/8/16' });
     expect(f('primaryAxisAlignItems', 'MIN', 'CENTER').label).toBe('Alignement');
     expect(f('counterAxisAlignItems', 'MIN', 'CENTER').label).toBe('Alignement');
@@ -118,5 +118,42 @@ describe('formatChange — dégradé aux couleurs inchangées', () => {
   it('mêmes couleurs avant/après → generic avec le delta (angle ou positions)', () => {
     expect(formatChange(ch({ property: 'fill.gradient', oldValue: '#FF0000, #0000FF', newValue: '#FF0000, #0000FF', delta: 'angle 0° → 90°' })))
       .toEqual({ kind: 'generic', label: 'Dégradé', detail: 'angle 0° → 90°' });
+  });
+});
+
+// Tout ce que le moteur de diff peut produire s'affiche en mots de designer, en français :
+// jamais un nom technique (fontSize, fill[1]) ni une valeur brute (SOLID, DROP_SHADOW).
+describe('formatChange — aucun nom technique à l’écran', () => {
+  const ch = (property: string, oldValue: unknown, newValue: unknown, delta?: string): PropertyChange =>
+    ({ property, oldValue, newValue, ...(delta ? { delta } : {}) }) as PropertyChange;
+  const shown = (c: PropertyChange): string => {
+    const r = formatChange(c);
+    return [r.label, ...Object.values(r).filter((v): v is string => typeof v === 'string' && v !== r.kind && v !== r.label)].join(' | ');
+  };
+  const cases: PropertyChange[] = [
+    ch('cornerRadius', 4, 8, '+4.00px'), ch('strokeWeight', 1, 2, '+1.00px'), ch('fontSize', 14, 16, '+2.00px'),
+    ch('letterSpacing', 0, 0.5, '+0.50px'), ch('lineHeight', 20, 24, '+4.00px'),
+    ch('vectorPaths', 'previous', 'modified', 'Path geometry modified'),
+    ch('fontStyle', 'Regular', 'Italic'), ch('effects', '1 effet(s)', '2 effet(s)', '1 → 2'),
+    ch('effect.type', 'DROP_SHADOW', 'INNER_SHADOW'), ch('effect.visible', true, false, 'visible → caché'),
+    ch('effect.radius', 4, 8, '4px → 8px'), ch('effect.color', '#000000', '#333333'),
+    ch('effect[1].spread', 0, 2, '+2.00px'),
+    ch('fill', 'SOLID', 'GRADIENT_LINEAR'), ch('fill[1]', '#ff0000', '#00ff00'), ch('fills', '1 fill(s)', '2 fill(s)', '1 → 2'),
+    ch('stroke[1]', 'SOLID', 'IMAGE'), ch('strokes', '1 stroke(s)', '2 stroke(s)', '1 → 2'),
+    ch('fill.scaleMode', 'FILL', 'FIT'),
+    ch('layoutMode', 'HORIZONTAL', 'VERTICAL'), ch('primaryAxisAlignItems', 'MIN', 'SPACE_BETWEEN'),
+    ch('counterAxisAlignItems', 'CENTER', 'MAX'), ch('layoutWrap', 'NO_WRAP', 'WRAP'),
+  ];
+  it.each(cases.map(c => [c.property, c] as const))('%s', (_p, c) => {
+    const s = shown(c);
+    expect(s).not.toMatch(/[a-z][A-Z]|\[\d+\]|\b[A-Z]{2,}(_[A-Z]+)*\b|\(s\)|Path|modified|previous|\d\.\d0(?!\d)/);
+    expect(formatChange(c).label).not.toBe(c.property);
+  });
+  it('valeurs traduites', () => {
+    expect(formatChange(ch('effect.type', 'DROP_SHADOW', 'INNER_SHADOW'))).toMatchObject({ from: 'Ombre portée', to: 'Ombre intérieure' });
+    expect(formatChange(ch('layoutMode', 'HORIZONTAL', 'VERTICAL'))).toMatchObject({ label: 'Direction', from: 'Horizontale', to: 'Verticale' });
+    expect(formatChange(ch('fontSize', 14, 16, '+2.00px'))).toMatchObject({ label: 'Taille du texte', detail: '14 → 16 px' });
+    expect(formatChange(ch('fill[1]', '#ff0000', '#00ff00'))).toMatchObject({ kind: 'color', label: 'Couleur' });
+    expect(formatChange(ch('parent', 'Groupe A', 'Groupe B')).label).toBe('Déplacé dans');
   });
 });
