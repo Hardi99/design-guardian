@@ -1,8 +1,9 @@
+import { Fragment } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import type { Version } from '../../store.js';
 import { frameStats } from '../../frameNav.js';
-import { estimateMs, WARN_MS, type FrameEntry } from '../../trackedFrames.js';
-import { timeAgo } from '../../utils.js';
+import { estimateMs, WARN_MS, groupBySection, type FrameEntry } from '../../trackedFrames.js';
+import { timeAgo, plural } from '../../utils.js';
 import { send } from '../api.js';
 import { IconChevron, IconCheck } from './icons.js';
 import { RowMenu } from './RowMenu.js';
@@ -14,6 +15,15 @@ function FrameIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" class="flex-shrink-0 text-dg-text-3">
       <path d="M3.5 1v10M8.5 1v10M1 3.5h10M1 8.5h10" stroke="currentColor" fill="none" />
+    </svg>
+  );
+}
+
+// Section Figma : un conteneur, jamais suivi lui-même ; ses frames le sont, listées dessous.
+function SectionIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" class="flex-shrink-0 text-dg-text-3">
+      <path d="M1.5 3.5V10.5H10.5V3.5M1.5 3.5V1.5H5.5L6.5 3.5H10.5" stroke="currentColor" fill="none" stroke-linejoin="round" />
     </svg>
   );
 }
@@ -93,14 +103,37 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
         </div>
       )}
 
-      {shown.map(f => {
+      {groupBySection(shown).map(g => {
+        const toTrackHere = g.frames.filter(f => !f.tracked);
+        return (
+          <Fragment key={g.section?.id ?? `hors-${g.frames[0].id}`}>
+            {g.section && (
+              <div class="flex items-center gap-2 h-7 mt-1 pl-3 pr-3 text-[11px] font-medium text-dg-text-2">
+                <SectionIcon />
+                <span class="flex-1 truncate" title="Section : ses frames se suivent une à une">{g.section.name}</span>
+                {toTrackHere.length > 0 && (
+                  <button type="button" class="text-dg-accent-text hover:underline whitespace-nowrap" onClick={() => track(toTrackHere.map(f => f.id))}>
+                    {toTrackHere.length === 1 ? 'Suivre la frame' : `Suivre les ${plural(toTrackHere.length, 'frame')}`}
+                  </button>
+                )}
+              </div>
+            )}
+            {g.frames.map(f => row(f, !!g.section))}
+          </Fragment>
+        );
+      })}
+      {shown.length === 0 && <p class="text-[12px] text-dg-text-2 px-3 py-1">Aucune frame ne correspond.</p>}
+    </div>
+  );
+
+  function row(f: FrameEntry, inSection: boolean) {
         const stats = frameStats(versions, f.key);
         const hasHistory = stats.versions > 0;
         const isSel = selected.includes(f.key);
         return (
           <div key={f.id} ref={el => { if (el) rows.current.set(f.key, el); else rows.current.delete(f.key); }}
             aria-current={isSel ? 'true' : undefined}
-            class={`flex items-center gap-2 h-8 pl-2.5 pr-3 border-l-2 text-[12px] ${isSel ? 'border-dg-accent bg-dg-accent-soft font-semibold' : 'border-transparent hover:bg-dg-hover'}`}>
+            class={`flex items-center gap-2 h-8 ${inSection ? 'pl-5' : 'pl-2.5'} pr-3 border-l-2 text-[12px] ${isSel ? 'border-dg-accent bg-dg-accent-soft font-semibold' : 'border-transparent hover:bg-dg-hover'}`}>
             {/* Suivie : une coche (état, pas un interrupteur). Arrêter passe par le menu ⋯, jamais par un clic distrait. */}
             <span class="w-3.5 flex-shrink-0 text-dg-accent-text" aria-hidden="true">{f.tracked && <IconCheck />}</span>
             <FrameIcon />
@@ -126,8 +159,5 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
                   aria-label={`Suivre ${f.name}`} onClick={() => track([f.id])}>Suivre</button>}
           </div>
         );
-      })}
-      {shown.length === 0 && <p class="text-[12px] text-dg-text-2 px-3 py-1">Aucune frame ne correspond.</p>}
-    </div>
-  );
+  }
 }

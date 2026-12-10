@@ -97,6 +97,17 @@ export function listFrames(children: readonly TrackableNode[]): FrameEntry[] {
   return out;
 }
 
+/** Liste en groupes : frames consécutives d'une même section (en-tête), ou hors section (sans en-tête). */
+export function groupBySection<F extends Pick<FrameEntry, 'section'>>(frames: readonly F[]): Array<{ section: FrameEntry['section'] | null; frames: F[] }> {
+  const groups: Array<{ section: FrameEntry['section'] | null; frames: F[] }> = [];
+  for (const f of frames) {
+    const last = groups[groups.length - 1];
+    if (last && (last.section?.id ?? null) === (f.section?.id ?? null)) last.frames.push(f);
+    else groups.push({ section: f.section ?? null, frames: [f] });
+  }
+  return groups;
+}
+
 /** Éléments suivables d'une page, dans l'ordre de la page : ses enfants, une section étant
  *  remplacée par son contenu (sections imbriquées comprises). Une section n'est jamais suivie.
  *  `withSections` garde aussi les sections : historiques d'avant, où une section était suivie. */

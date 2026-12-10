@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames, pageFrames,
+  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames, pageFrames, groupBySection,
   TRACKED_KEY, MS_PER_NODE, untrackedNote, type TrackableNode,
 } from './trackedFrames.js';
 
@@ -234,4 +234,15 @@ describe('sections — leurs frames sont suivies, pas elles', () => {
   it('locateFrame : retrouve une frame rangée dans une section', () => {
     expect(locateFrame([fake('p1', 'Page', tree())], 'c')?.node.id).toBe('c');
   });
+});
+
+describe('groupBySection — en-têtes de la liste', () => {
+  const e = (id: string, section?: string) => ({ id, key: id, name: id, type: 'FRAME', tracked: false, nodes: 0, ...(section ? { section: { id: section, name: section } } : {}) });
+  it('regroupe les frames consécutives d’une même section ; hors section : groupe sans en-tête', () => {
+    const groups = groupBySection([e('d'), e('c', 'S'), e('b', 'S'), e('a')]);
+    expect(groups.map(g => [g.section?.name ?? null, g.frames.map(f => f.id)])).toEqual([
+      [null, ['d']], ['S', ['c', 'b']], [null, ['a']],
+    ]);
+  });
+  it('liste vide → aucun groupe', () => expect(groupBySection([])).toEqual([]));
 });
