@@ -22,7 +22,7 @@ const envSchema = z.object({
   STRIPE_PRICE_TEAM_MONTHLY: z.string().default(''),
   STRIPE_PRICE_TEAM_YEARLY: z.string().default(''),
   // Sécurité — vides par défaut (comportement non-bloquant) ; à renseigner en prod.
-  CORS_ORIGINS: z.string().default(''),   // origines autorisées, séparées par des virgules ; vide = toutes
+  CORS_ORIGINS: z.string().default(''),   // origines autorisées, séparées par des virgules ; vide = plugin Figma + WEBAPP_URL en prod, toutes en dev
   METRICS_TOKEN: z.string().default(''),  // si défini, /metrics exige ce bearer token
   WEBAPP_URL: z.string().default(''),     // URL de la webapp (ex: https://designguardian.app) — guard prod ajouté en A5
   SENTRY_DSN: z.string().default(''),     // supervision erreurs ; vide = Sentry désactivé (lu aussi directement par instrument.ts)
@@ -43,13 +43,10 @@ export function loadEnv(): Env {
 
   const validated = parsed.data;
 
-  // Garde prod : /metrics ne doit pas être ouvert ; CORS doit être restreint.
+  // Garde prod : /metrics ne doit pas être ouvert.
   if (validated.NODE_ENV === 'production') {
     if (!validated.METRICS_TOKEN) {
       throw new Error('METRICS_TOKEN is required in production (protège /metrics)');
-    }
-    if (!validated.CORS_ORIGINS) {
-      console.warn('⚠️  CORS_ORIGINS vide en production : CORS ouvert à toutes les origines');
     }
     if (!validated.WEBAPP_URL) {
       console.warn('⚠️  WEBAPP_URL vide en production : approve_url du device-link sera relatif/cassé');

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { allowedOrigins } from './config/cors.js';
 import { logger } from 'hono/logger';
 import { compress } from 'hono/compress';
 import { HTTPException } from 'hono/http-exception';
@@ -23,14 +24,13 @@ const startTime = Date.now();
 export function createApp() {
   const app = new Hono();
 
-  // CORS — restreint aux origines de CORS_ORIGINS si défini ; sinon toutes (défaut non-bloquant).
-  // Note : le plugin Figma émet depuis une origine `null`, d'où le défaut permissif tant qu'une
-  // allowlist explicite n'est pas configurée en prod.
-  const corsOrigins = getEnv().CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+  // CORS : CORS_ORIGINS si défini ; sinon, en production, plugin Figma (« null ») + webapp.
+  const corsOrigins = allowedOrigins(getEnv());
 
   app.use('*', logger());
   app.use('*', compress());
-  app.use('*', cors({ origin: corsOrigins.length > 0 ? corsOrigins : '*' }));
+  // Fonction plutôt que liste : avec une liste, Hono renvoie son 1er élément à une origine refusée.
+  app.use('*', cors({ origin: (origin) => (corsOrigins === '*' ? '*' : corsOrigins.includes(origin) ? origin : null) }));
   app.use('*', metricsMiddleware);
 
   // Supervision des 5xx *retournés* (ex. `c.json(err, 500)`) : `app.onError` ne capte
