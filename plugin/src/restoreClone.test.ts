@@ -68,6 +68,11 @@ describe('planPageRestore — que faire de chaque frame de la version', () => {
   });
   it('ni copie ni frame → introuvable', () => {
     expect(planPageRestore([{ id: '9:9' }], [], 'v2', new Map())).toEqual([{ kind: 'missing', snap: { id: '9:9' } }]);
+  });  // Restaurer depuis l'onglet d'une frame : cette frame seule, les autres ne bougent pas.
+  it('une frame demandée → elle seule est restaurée', () => {
+    const copies = [...copiesV2, f({ id: 'cB', key: 'B', versionIds: ['v2'], versionNumber: 2 })];
+    expect(planPageRestore([{ id: '1:1', dg_id: 'A' }, { id: '2:2', dg_id: 'B' }], copies, 'v2', new Map(), 'B'))
+      .toEqual([{ kind: 'copy', copyId: 'cB', live: undefined, snap: { id: '2:2', dg_id: 'B' } }]);
   });
 });
 

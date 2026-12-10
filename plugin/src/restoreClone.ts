@@ -79,9 +79,10 @@ export type RestoreStep<T, S extends FrameSnap> =
 /** Pour chaque frame de la version : copie si elle existe, sinon secours, sinon introuvable.
  *  Les frames créées après la version ne sont pas listées : restaurer ne supprime jamais rien. */
 export function planPageRestore<T, S extends FrameSnap>(
-  frames: readonly S[], copies: HistoryFrameInfo[], versionId: string, live: Map<string, T>,
+  frames: readonly S[], copies: HistoryFrameInfo[], versionId: string, live: Map<string, T>, only?: string,
 ): Array<RestoreStep<T, S>> {
-  return frames.map(snap => {
+  // `only` : clé d'une frame (onglet de Comparer) → elle seule est restaurée.
+  return frames.filter(snap => !only || (snap.dg_id || snap.id) === only).map(snap => {
     const key = snap.dg_id || snap.id;
     const copyId = pickHistoryClone(copies, versionId, key);
     const node = live.get(key);
