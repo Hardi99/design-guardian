@@ -36,6 +36,9 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Lint
+        run: npm run lint
+
       # Quality Gate : le seuil ≥80% (statements/lines/functions) est appliqué
       # nativement par Vitest (coverage.thresholds dans vitest.config.ts).
       # Cette step échoue automatiquement si la couverture passe sous 80%.
@@ -73,6 +76,9 @@ jobs:
 
       - name: Type check
         run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
 
       - name: Unit tests
         run: npm test

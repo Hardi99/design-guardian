@@ -546,7 +546,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
   // 1. Fast path same-branch : le nœud d'origine est-il sur la page courante ?
   //    getNodeByIdAsync peut throw (pas juste renvoyer null) si le nœud n'existe pas.
   let root: SceneNode | null = null;
-  try { root = await figma.getNodeByIdAsync(snapshot.figmaNodeId) as SceneNode | null; } catch {}
+  try { root = await figma.getNodeByIdAsync(snapshot.figmaNodeId) as SceneNode | null; } catch { /* nœud absent : root reste null */ }
   if (root && !isOnCurrentPage(root)) root = null;
 
   // 2. Cross-branch (W2) : retrouver l'homologue sur la page courante par dg_id.
@@ -602,7 +602,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
 
     figma.commitUndo();
     // Selection + zoom are cosmetic — don't fail the restore if they throw
-    try { figma.currentPage.selection = [newNode]; } catch {}
+    try { figma.currentPage.selection = [newNode]; } catch { /* cosmétique */ }
     send({ type: 'RESTORE_COMPLETE', applied: 1, skipped: 0 });
   } catch (e) {
     fail("La restauration n'a pas pu aller au bout. Si une partie du design a changé, Ctrl+Z l'annule.", e);

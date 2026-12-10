@@ -205,6 +205,7 @@ function escapeXml(s: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+    // eslint-disable-next-line no-control-regex -- plage ASCII voulue : tout le reste devient une entité XML
     .replace(/[^\x00-\x7E]/g, c => `&#x${c.codePointAt(0)!.toString(16).toUpperCase()};`);
 }
 
