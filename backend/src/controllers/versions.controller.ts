@@ -2,25 +2,21 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { getSupabaseClient, getSupabaseStorage } from '../config/supabase.js';
 import { pluginMiddleware } from '../middleware/plugin.middleware.js';
-import { generateSvgFromSnapshot } from '../services/svg-generator.service.js';
 import type { VersionTreeResponse, ApproveVersionResponse, ErrorResponse } from '../types/api.js';
 import { statusSchema } from '../types/api.js';
-import { resolveSnapshot, renderPathFor } from '../services/versioning.service.js';
+import { resolveSnapshot } from '../services/versioning.service.js';
 import { netDelta } from '../services/net-delta.service.js';
-import { nodeBboxRelative, renderFrame } from '../services/geometry.service.js';
+import { renderFrame } from '../services/geometry.service.js';
 import { summarizeDelta } from '../services/checkpoint-ai.service.js';
 import type { Version } from '../types/database.js';
 import type { ProjectEnv } from '../types/hono.js';
-import type { FigmaSnapshot, DeltaJSON } from '../types/figma.js';
-import { derivedMoveIds, rankDelta } from '../services/significance.service.js';
-import { formatNodeChanges, type ReadableChange } from '../services/change-format.service.js';
-import { buildTreeMaps } from '../services/tree.service.js';
+import type { DeltaJSON } from '../types/figma.js';
 import { loadOwnedVersion } from '../services/ownership.service.js';
+import { buildNodeDiffs } from '../services/node-diffs.service.js';
+import { resolveRenderUrl, frameRenderSource } from '../services/version-render.service.js';
 import { dbError } from '../lib/db-error.js';
 
 const versionsRouter = new Hono<ProjectEnv>();
-
-const SNAPSHOTS_BUCKET = 'snapshots';
 
 /**
  * GET /api/versions/tree?asset_id=...
@@ -71,41 +67,7 @@ versionsRouter.get('/versions/:id', pluginMiddleware, async (c) => {
 
   const { assets: _assets, ...versionData } = version;
 
-  const toFullSvgB64 = (snapshot: FigmaSnapshot | null): string | null => {
-    if (!snapshot) return null;
-    try {
-      return Buffer.from(generateSvgFromSnapshot(snapshot)).toString('base64');
-    } catch { return null; }
-  };
-
-  // Résout l'URL signée du blob render (PNG > SVG) ou un data-URL legacy, sans download.
-  // `source` indique l'origine du rendu : 'blob' = fichier binaire réel, 'legacy' = ancien JSON,
-  // 'reconstruction' = SVG reconstruit depuis les propriétés natives (pas un export Figma).
-  // Page-centric : diff d'UNE frame (clé) — rendu, changements et cadres de cette frame.
   const frame = c.req.query('frame') || null;
-
-  const resolveRenderUrl = async (storagePath: string | null, snapshot: FigmaSnapshot | null): Promise<{ url: string; kind: 'svg' | 'png'; source: 'blob' | 'legacy' | 'reconstruction' } | null> => {
-    if (storagePath) {
-      const store = getSupabaseStorage().from(SNAPSHOTS_BUCKET);
-      for (const kind of ['png', 'svg'] as const) {
-        const { data } = await store.createSignedUrl(renderPathFor(storagePath, kind, frame ?? undefined), 3600);
-        if (data?.signedUrl) return { url: data.signedUrl, kind, source: 'blob' };
-      }
-      // Rendu de frame absent : on le dit (« Rendu indisponible. »), sans repli sur le rendu
-      // d'une autre frame ni sur une reconstruction approximative (spec page-centric D6).
-      if (frame) return null;
-      const { data: legacy } = await store.download(storagePath.replace('.json', '_render.json'));
-      if (legacy) {
-        try {
-          const j = JSON.parse(await legacy.text()) as { svg_b64?: string; png_b64?: string };
-          if (j.png_b64) return { url: `data:image/png;base64,${j.png_b64}`, kind: 'png', source: 'legacy' };
-          if (j.svg_b64) return { url: `data:image/svg+xml;base64,${j.svg_b64}`, kind: 'svg', source: 'legacy' };
-        } catch { /* fallback */ }
-      }
-    }
-    const recon = toFullSvgB64(snapshot);
-    return recon ? { url: `data:image/svg+xml;base64,${recon}`, kind: 'svg', source: 'reconstruction' } : null;
-  };
 
   // Frames entières ET crops par-nœud ne sont produits que sur demande (?thumbs=1) :
   // l'appel par défaut renvoie le changelog (texte) instantané ; le plugin recharge
@@ -146,116 +108,14 @@ versionsRouter.get('/versions/:id', pluginMiddleware, async (c) => {
     ? await resolveSnapshot(getSupabaseStorage(), prevVersion)
     : null;
 
-  // Page-centric : une frame n'est rendue qu'aux versions où elle apparaît ou change. Son image
-  // « avant » est donc celle de la DERNIÈRE version antérieure où elle a été rendue (remontée
-  // bornée de la chaîne parent_id), pas forcément la parente directe.
-  const frameRenderSource = async (): Promise<string | null> => {
-    let id = (versionData.parent_id as string | null) ?? null;
-    for (let i = 0; id && i < 50; i++) {
-      const { data: v } = await supabase
-        .from('versions').select('id, parent_id, storage_path, analysis_json').eq('id', id).single();
-      if (!v) return null;
-      const f = (v.analysis_json as DeltaJSON | null)?.frames?.find(x => x.key === frame);
-      if (!f) return null; // frame pas suivie à cette version : pas d'état « avant »
-      if (f.status !== 'unchanged') return (v.storage_path as string | null) ?? null;
-      id = (v.parent_id as string | null) ?? null;
-    }
-    return null;
-  };
-
   const [curUrl, prevUrl] = wantThumbs
     ? await Promise.all([
-        resolveRenderUrl(versionData.storage_path, currentSnap),
-        resolveRenderUrl(frame ? await frameRenderSource() : prevVersion?.storage_path ?? null, prevSnap),
+        resolveRenderUrl(versionData.storage_path, currentSnap, frame),
+        resolveRenderUrl(frame ? await frameRenderSource(supabase, (versionData.parent_id as string | null) ?? null, frame) : prevVersion?.storage_path ?? null, prevSnap, frame),
       ])
     : [null, null];
 
-  const nodeDiffs: Array<{
-    nodeId: string; nodeName: string; nodeType: string;
-    changes: unknown[]; kind: 'modified' | 'added' | 'removed';
-    readable: ReadableChange[];
-    significance: 'notable' | 'minor';
-    before_bbox: { x: number; y: number; w: number; h: number } | null;
-    after_bbox:  { x: number; y: number; w: number; h: number } | null;
-    // Regroupement icône/composant : les nœuds internes d'une INSTANCE partagent le même
-    // instance_root → le plugin les replie en 1 seul élément (boîte = instance_*_bbox).
-    instance_root: string | null;
-    instance_name: string | null;
-    instance_before_bbox: { x: number; y: number; w: number; h: number } | null;
-    instance_after_bbox:  { x: number; y: number; w: number; h: number } | null;
-    // Page-centric : viewport (enfant de premier niveau) auquel ce nœud appartient.
-    // C'est l'unité de rendu ET le repère de before_bbox/after_bbox.
-    viewport: string | null;
-  }> = [];
-
-  // Significativité PAR NŒUD : stockée à la capture (stampSignificance, cf. significance.service)
-  // en priorité — l'arbre complet (nécessaire à la détection des moves « portés » en cascade)
-  // n'existe qu'au moment de la capture, donc on ne le reconstruit PAS ici sur le chemin
-  // nominal. 'derived' (ids dont le move est une conséquence du parent, pas authored) est
-  // déduit du stockage (nd.significance === 'minor') ou, en repli legacy, de l'arbre
-  // reconstruit à partir d'un snapshot déjà téléchargé plus haut (currentSnap).
-  const hasStoredSig = !!delta && delta.modified.some(n => n.significance !== undefined);
-  let notableModIds = new Set<string>();
-  if (delta && hasStoredSig) {
-    notableModIds = new Set(delta.modified.filter(n => n.significance === 'notable').map(n => n.nodeId));
-  } else if (delta && currentSnap) {
-    const tree = buildTreeMaps(currentSnap.root);
-    const derived = derivedMoveIds(delta, tree.parent);
-    notableModIds = new Set(rankDelta(delta, derived).notableModified.map(n => n.nodeId));
-  }
-
-  if (delta) {
-    // Bbox par-nœud (position, 4 nombres) : stockée à la capture (enrichDeltaGeometry) pour
-    // TOUS les nœuds → on la renvoie systématiquement, **dérivés inclus**. Sans ça, le toggle
-    // « dérivés » ne pouvait rien surligner et les déplacements portés étaient invisibles ;
-    // et les highlights dépendaient du chargement des vignettes (disparition à la nav ◀▶).
-    // Les IMAGES (crops) restent composées côté client à partir de la frame + bbox — aucune
-    // génération serveur ici. Repli nodeBboxRelative(currentSnap) seulement pour les versions
-    // legacy sans géométrie stockée (currentSnap alors téléchargé plus haut).
-    for (const nd of delta.modified) {
-      nodeDiffs.push({
-        nodeId: nd.nodeId, nodeName: nd.nodeName, nodeType: nd.nodeType,
-        changes: nd.changes, kind: 'modified',
-        readable: formatNodeChanges(nd),
-        significance: nd.significance ?? (notableModIds.has(nd.nodeId) ? 'notable' : 'minor'),
-        // Le delta courant ne porte pas de bbox « avant » pour les modified : repli
-        // prevSnap seulement si téléchargé (legacy) ; sinon null (crop avant = secondaire).
-        before_bbox: prevSnap ? nodeBboxRelative(prevSnap, nd.nodeId) : null,
-        after_bbox:  nd.bbox ?? (currentSnap ? nodeBboxRelative(currentSnap, nd.nodeId) : null),
-        instance_root: nd.instanceRoot ?? null,
-        instance_name: nd.instanceName ?? null,
-        instance_before_bbox: null, // avant = null sur le chemin nominal (comme before_bbox)
-        instance_after_bbox:  nd.instanceBbox ?? null,
-        viewport: nd.viewport ?? null,
-      });
-    }
-    for (const nd of delta.added) {
-      nodeDiffs.push({
-        nodeId: nd.nodeId, nodeName: nd.nodeName, nodeType: nd.nodeType,
-        changes: [], kind: 'added', readable: [], significance: 'notable',
-        before_bbox: null,
-        after_bbox:  nd.bbox ?? (currentSnap ? nodeBboxRelative(currentSnap, nd.nodeId) : null),
-        instance_root: nd.instanceRoot ?? null,
-        instance_name: nd.instanceName ?? null,
-        instance_before_bbox: null,
-        instance_after_bbox:  nd.instanceBbox ?? null,
-        viewport: nd.viewport ?? null,
-      });
-    }
-    for (const nd of delta.removed) {
-      nodeDiffs.push({
-        nodeId: nd.nodeId, nodeName: nd.nodeName, nodeType: nd.nodeType,
-        changes: [], kind: 'removed', readable: [], significance: 'notable',
-        before_bbox: nd.bbox ?? (prevSnap ? nodeBboxRelative(prevSnap, nd.nodeId) : null),
-        after_bbox:  null,
-        instance_root: nd.instanceRoot ?? null,
-        instance_name: nd.instanceName ?? null,
-        instance_before_bbox: nd.instanceBbox ?? null,
-        instance_after_bbox:  null,
-        viewport: nd.viewport ?? null,
-      });
-    }
-  }
+  const nodeDiffs = buildNodeDiffs(delta, currentSnap, prevSnap);
 
   // Page-centric, diff d'une frame : ses dimensions sont dans le résumé frames[] de la version
   // et de sa parente (aucun snapshot à télécharger).
