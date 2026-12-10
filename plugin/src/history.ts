@@ -64,6 +64,18 @@ export function activeFilter<F extends FrameFilter>(filter: F | null, trackedKey
   return trackedKeys.length > 1 && trackedKeys.includes(filter.key) ? filter : null;
 }
 
+/** Puce choisie tant que le designer n'en a pas cliqué une (plus de vue mélangée) : la dernière
+ *  frame qui a changé, sinon la 1re. La sélection sur le canvas n'y touche pas. Moins de 2 puces : aucune. */
+export function defaultChip<F extends FrameFilter>(chips: readonly F[], versions: readonly Version[]): F | null {
+  if (chips.length < 2) return null;
+  const recent = [...versions].sort((a, b) => b.version_number - a.version_number);
+  for (const v of recent) {
+    const hit = (v.frames ?? []).filter(f => f.status !== 'unchanged').map(f => chips.find(c => c.key === f.key)).find(c => c !== undefined);
+    if (hit) return hit;
+  }
+  return chips[0];
+}
+
 /** Dernière vraie itération (une capture vide ou un simple changement de suivi n'en est pas une). */
 export function latestIteration(versions: readonly Version[]): Version | null {
   const its = iterationsOf(versions, null);

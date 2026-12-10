@@ -3,7 +3,7 @@ import type { MainToUI } from '../../types.js';
 import type { Version } from '../../store.js';
 import { useAppStore } from '../../useAppStore.js';
 import { defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames, nextValidation, homeState } from '../../frameNav.js';
-import { historyEntries, iterationsOf, activeFilter, latestIteration, type FrameFilter } from '../../history.js';
+import { historyEntries, iterationsOf, activeFilter, latestIteration, defaultChip, type FrameFilter } from '../../history.js';
 import type { FrameEntry } from '../../trackedFrames.js';
 import { api, send, session } from '../api.js';
 import { messageOf } from '../errors.js';
@@ -129,7 +129,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const visible = branchVersions ?? [];
   const state   = homeState(branchVersions, err);
   // Filtre sans puce visible (frame plus suivie, ou moins de 2 frames suivies) : ignoré.
-  const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key));
+  // Aucune puce cliquée : la dernière frame qui a changé (la sélection sur le canvas n'y touche pas).
+  const lastChanged = defaultChip(chips, visible);
+  const active  = activeFilter(filter, tracked === null ? null : chips.map(c => c.key)) ?? lastChanged;
   const entries = historyEntries(visible, active);
   const latest  = latestIteration(visible);
   const tab     = tabChoice ?? defaultHomeTab(visible);
@@ -211,7 +213,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
                   // Filtre sans résultat : la frame n'a encore aucune itération (suivie depuis peu, jamais modifiée).
                   <div class="px-3 py-6 text-center">
                     <p class="text-[12px] text-dg-text-2">Aucune itération pour « {active.name} » pour l'instant.</p>
-                    <button class="btn-secondary mt-3 py-1 px-3" onClick={() => setFilter(null)}>Voir toutes les frames</button>
+                    {lastChanged && lastChanged.key !== active.key && (
+                      <button class="btn-secondary mt-3 py-1 px-3" onClick={() => setFilter({ key: lastChanged.key, id: lastChanged.id, name: lastChanged.name })}>Voir « {lastChanged.name} »</button>
+                    )}
                   </div>
                 ) : (
                 <div class="relative px-3 py-2">
