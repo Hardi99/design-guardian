@@ -1,5 +1,6 @@
 // Navigation page-centric : liste des frames → historique d'une frame → diff. Pur, testable.
 import type { Version } from './store.js';
+import type { UIToMain } from './types.js';
 
 /** Résumé d'une frame suivie à une version (miroir de FrameSummary côté serveur). */
 export interface FrameSummary {
@@ -114,4 +115,10 @@ export function initialTab(tabs: readonly FrameSummary[], prefer: { key: string 
 export type CaptureOutcome = { kind: 'unchanged'; since: number } | { kind: 'saved'; version: Version };
 export function captureOutcome(res: { unchanged?: boolean; since?: number; version?: Version }): CaptureOutcome {
   return res.unchanged ? { kind: 'unchanged', since: res.since ?? 0 } : { kind: 'saved', version: res.version! };
+}
+
+/** Après une restauration : la capturer tout de suite (l'historique s'allonge, il ne se réécrit
+ *  pas), marquée du numéro restauré. Rien de restauré → rien à capturer. */
+export function captureAfterRestore(applied: number, versionNumber: number): Extract<UIToMain, { type: 'REQUEST_SNAPSHOT' }> | null {
+  return applied > 0 ? { type: 'REQUEST_SNAPSHOT', restoredFrom: versionNumber } : null;
 }

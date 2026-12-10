@@ -20,6 +20,7 @@ export function CheckpointScreen() {
   const snapshot     = useAppStore(s => s.snapshot)!;
   const renderSvgB64 = useAppStore(s => s.renderSvgB64);
   const renderKind   = useAppStore(s => s.renderKind);
+  const restoredFrom = useAppStore(s => s.restoredFrom);
   const setScreen    = useAppStore(s => s.setScreen);
 
   const [saved,      setSaved]      = useState<{ summary: string | null; changes: number; versionId: string; version: Version } | null>(null);
@@ -45,6 +46,7 @@ export function CheckpointScreen() {
             figma_node_id:   snapshot.figmaNodeId,
             snapshot_json:   snapshot,
             skip_unchanged:  true, // rien n'a changé → pas d'itération
+            restored_from:   restoredFrom, // capture qui suit une restauration → « Restauration de #N »
             author: { figma_id: author.figma_id, name: author.name, avatar_url: author.avatar_url },
           }),
         }
@@ -70,7 +72,7 @@ export function CheckpointScreen() {
         }).catch(() => { /* best-effort */ });
       }
     } catch (e) { setErr(messageOf(e)); }
-  }, [apiKey, asset.id, branch, snapshot, author, renderSvgB64, renderKind]);
+  }, [apiKey, asset.id, branch, snapshot, author, renderSvgB64, renderKind, restoredFrom]);
 
   // Capture en un clic : le bouton de l'accueil enregistre directement (plus d'écran intermédiaire).
   const started = useRef(false);

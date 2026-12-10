@@ -145,7 +145,7 @@ function App() {
           break;
         }
         case 'AUTHOR_INFO':    setAuthor(msg.author); break;
-        case 'SNAPSHOT_READY': setSnapshot(msg.snapshot, msg.render_svg_b64, msg.render_kind); setScreen('checkpoint'); break;
+        case 'SNAPSHOT_READY': setSnapshot(msg.snapshot, msg.render_svg_b64, msg.render_kind, msg.restoredFrom); setScreen('checkpoint'); break;
         case 'ERROR': break; // déjà notifié par Figma (fail) ; l'écran Comparer débloque Restaurer
         case 'FRAMES_LIST': appStore.getState().setFramesList({ frames: msg.frames, pageName: msg.pageName, capturable: msg.capturable, pages: msg.pages ?? [] }); break;
         case 'LINK_TOKEN': {

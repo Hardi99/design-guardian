@@ -89,7 +89,7 @@ export interface PluginAuthor {
 // ─── Messages main.ts ↔ ui.tsx ───────────────────────────────────────────────
 
 export type MainToUI =
-  | { type: 'SNAPSHOT_READY'; snapshot: FigmaSnapshot; nodeId: string; render_svg_b64?: string; render_kind?: 'svg' | 'png' }
+  | { type: 'SNAPSHOT_READY'; snapshot: FigmaSnapshot; nodeId: string; render_svg_b64?: string; render_kind?: 'svg' | 'png'; restoredFrom?: number }
   | { type: 'AUTHOR_INFO'; author: PluginAuthor }
   | { type: 'FILE_INFO'; fileKey: string; fileName: string; pageId: string; pageName: string }
   | { type: 'PAGE_CHANGED'; pageId: string; pageName: string } // l'utilisateur a changé de page dans Figma
@@ -120,7 +120,7 @@ export interface RestorationDelta {
 
 export type UIToMain =
   | { type: 'NOTIFY'; message: string; error?: boolean }
-  | { type: 'REQUEST_SNAPSHOT' }
+  | { type: 'REQUEST_SNAPSHOT'; restoredFrom?: number } // restoredFrom : capture qui suit une restauration
   | { type: 'RETRY_INIT' }
   | { type: 'CHECK_PRESENCE'; identities: AssetIdentity[] }
   | { type: 'RENDER_FRAMES'; versionId: string; frames: Array<{ key: string; id: string }>; fromCopies?: boolean } // rendus par frame (après le POST) ; fromCopies = jamais la frame actuelle

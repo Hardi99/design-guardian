@@ -98,7 +98,7 @@ if (user) {
 figma.ui.onmessage = async (raw: unknown) => {
   const msg = raw as UIToMain;
   switch (msg.type) {
-    case 'REQUEST_SNAPSHOT':  await handleSnapshot(); break;
+    case 'REQUEST_SNAPSHOT':  await handleSnapshot(msg.restoredFrom); break;
     case 'RETRY_INIT': {
       const key = figma.root.getPluginData(FILE_ID_KEY);
       if (isValidFileId(key)) {
@@ -827,7 +827,7 @@ async function restorePage(versionId: string, snapshot: FigmaSnapshot): Promise<
   send({ type: 'RESTORE_COMPLETE', applied: exact + partial, skipped: missing, mode: 'frames', exact, partial, missing });
 }
 
-async function handleSnapshot(): Promise<void> {
+async function handleSnapshot(restoredFrom?: number): Promise<void> {
   const page = figma.currentPage;
 
   if (!isCapturablePage(page.name)) {
@@ -896,7 +896,7 @@ async function handleSnapshot(): Promise<void> {
   // (RENDER_FRAMES) : seul le serveur sait lesquelles ont changé.
   await prepareCopies(page.id, tracked.map((node, i) => ({ node, snap: figmaSnapshot.root.children![i] })));
   // nodeId = la PAGE : c'est elle l'identifiant du checkpoint, pas une frame.
-  send({ type: 'SNAPSHOT_READY', snapshot: figmaSnapshot, nodeId: page.id });
+  send({ type: 'SNAPSHOT_READY', snapshot: figmaSnapshot, nodeId: page.id, ...(restoredFrom ? { restoredFrom } : {}) });
 }
 
 // Rendu d'un nœud : SVG si vectoriel léger (zoom net), sinon PNG borné (échelle dégressive).
