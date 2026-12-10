@@ -4,19 +4,20 @@ import { appStore } from '../../store.js';
 import { send, session } from '../api.js';
 import { AccountLink } from './AccountLink.js';
 import { IconMore } from './icons.js';
+import { plural } from '../../utils.js';
 
 function SplitOffer() {
   const splitOffer = useAppStore(s => s.splitOffer)!;
   return (
     <div role="status" class="p-2 bg-dg-warning/10 border border-dg-warning/30 rounded-dg flex flex-col gap-1.5">
       <p class="text-[11px] text-dg-warning">
-        Ce projet est partagé avec d'autres fichiers : {splitOffer.elsewhere.length} élément(s) suivi(s) ne sont pas dans ce fichier.
+        Ce projet est partagé avec d'autres fichiers : {plural(splitOffer.elsewhere.length, 'historique n’est', 'historiques ne sont')} pas dans ce fichier.
       </p>
       <p class="text-[11px] text-dg-text-2">
-        Séparer ce fichier lui donne son propre historique, avec ses {splitOffer.here.length} élément(s). Les autres restent avec les autres fichiers.
+        Séparer ce fichier lui donne son propre projet, avec {plural(splitOffer.here.length, 'historique')} de ce fichier. Les autres restent avec les autres fichiers.
       </p>
       <p class="text-[11px] text-dg-text-2">
-        Un élément dont la page a été supprimée est aussi introuvable : s'ils appartiennent bien à ce fichier, ignorez.
+        Un historique dont la page a été supprimée est aussi introuvable : s’il appartient bien à ce fichier, ignore ce message.
       </p>
       <div class="flex gap-2">
         <button class="btn-secondary py-1" onClick={() => send({ type: 'SPLIT_BEGIN' })}>Séparer ce fichier</button>

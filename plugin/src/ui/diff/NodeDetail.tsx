@@ -8,7 +8,7 @@ export function NodeDetail({ node, renderUrl, prevRenderUrl, currentFrame, prevF
 }) {
   if (!node) return (
     <div class="flex-1 flex items-center justify-center p-6 text-center">
-      <p class="text-dg-text-2 text-[12px] leading-snug">Clique un élément encadré pour voir ce qui a changé.</p>
+      <p class="text-dg-text-2 text-[12px] leading-snug">Clique un calque encadré pour voir ce qui a changé.</p>
     </div>
   );
   return (

@@ -59,7 +59,7 @@ const TONE_STYLE: Record<Highlight['tone'], { border: string; label: string }> =
   modified: { border: 'solid',  label: 'modifié' },
   added:    { border: 'solid',  label: 'ajouté' },
   removed:  { border: 'dashed', label: 'supprimé' },
-  derived:  { border: 'dotted', label: 'déplacé par son parent' },
+  derived:  { border: 'dotted', label: 'déplacé avec son groupe' },
 };
 
 export function HighlightCanvas({ url, kind, frame, highlights, selectedId, onSelect }: {
@@ -125,7 +125,7 @@ export function HighlightCanvas({ url, kind, frame, highlights, selectedId, onSe
         <div class="absolute inset-0"><FrameImage url={url} kind={kind} onReady={() => setReadyUrl(url)} /></div>
         {imgReady && view.scale > 0 && highlights.map(hl => (
           <button key={hl.nodeId}
-            aria-label={`Voir l'élément ${TONE_STYLE[hl.tone].label}`}
+            aria-label={`Voir le calque ${TONE_STYLE[hl.tone].label}`}
             onClick={(e) => { e.stopPropagation(); onSelect(hl.nodeId); }}
             class={`absolute rounded-sm transition-colors ${TONE_CLASS[hl.tone]} ${selectedId === hl.nodeId ? 'ring-2 ring-dg-text/70 bg-dg-text/5' : 'hover:bg-dg-text/5'}`}
             style={{ left: `${hl.bbox.x}px`, top: `${hl.bbox.y}px`, width: `${Math.max(6, hl.bbox.w)}px`, height: `${Math.max(6, hl.bbox.h)}px`, borderWidth: `${2 / view.scale}px`, borderStyle: TONE_STYLE[hl.tone].border }}

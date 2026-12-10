@@ -159,19 +159,19 @@ describe('APPLY_START / COMPLETE / ERROR', () => {
     const s = diffReducer(base, { type: 'APPLY_START' })
     const next = diffReducer(s, { type: 'APPLY_COMPLETE', applied: 5 })
     expect(next.applyingToFigma).toBe(false)
-    expect(next.restoreMsg).toBe('✓ 5 nœud(s) restauré(s)')
+    expect(next.restoreMsg).toBe('✓ 5 calques restaurés')
   })
 
   it('COMPLETE inclut le compte skipped si présent', () => {
     const s = diffReducer(base, { type: 'APPLY_START' })
     const next = diffReducer(s, { type: 'APPLY_COMPLETE', applied: 3, skipped: 2 })
-    expect(next.restoreMsg).toBe('✓ 3 nœud(s) restauré(s) · 2 ignoré(s)')
+    expect(next.restoreMsg).toBe('✓ 3 calques restaurés · 2 ignorés')
   })
 
   it('COMPLETE avec 0 skipped n\'affiche pas "ignoré"', () => {
     const s = diffReducer(base, { type: 'APPLY_START' })
     const next = diffReducer(s, { type: 'APPLY_COMPLETE', applied: 4, skipped: 0 })
-    expect(next.restoreMsg).toBe('✓ 4 nœud(s) restauré(s)')
+    expect(next.restoreMsg).toBe('✓ 4 calques restaurés')
   })
 
   it('ERROR désactive applyingToFigma et set err', () => {

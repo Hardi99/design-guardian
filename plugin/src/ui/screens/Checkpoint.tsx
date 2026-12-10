@@ -1,3 +1,4 @@
+import { plural } from '../../utils.js';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { useAppStore } from '../../useAppStore.js';
 import { pollPatchNote } from '../../patchNote.js';
@@ -161,7 +162,7 @@ export function CheckpointScreen() {
               </button>
             </div>
           )}
-          {saved.changes > 0 && <p class="text-[11px] text-dg-text-2">{saved.changes} modification(s)</p>}
+          {saved.changes > 0 && <p class="text-[11px] text-dg-text-2">{plural(saved.changes, 'modification')}</p>}
         </div>
         {err && <p role="alert" class="text-dg-danger text-[11px]">{err}</p>}
       </div>
