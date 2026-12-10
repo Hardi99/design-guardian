@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames,
+  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames, pageFrames, groupBySection,
   TRACKED_KEY, MS_PER_NODE, untrackedNote, type TrackableNode,
 } from './trackedFrames.js';
 
@@ -203,4 +203,46 @@ describe('topFrames — calque cliqué dans le canvas → sa frame de premier ni
     const x: N = { id: 'x', parent: { id: 'autre', parent: null } };
     expect(topFrames([x], 'page')).toEqual([]);
   });
+});
+
+// Sections : une section n'est jamais suivie ; ses frames le sont, une à une (bug réel :
+// la section « Nouveau CV » d'Aurèle, 16 324 × 6 057 px, capturée comme une seule frame).
+describe('sections — leurs frames sont suivies, pas elles', () => {
+  const section = (id: string, name: string, children: TrackableNode[]): TrackableNode => ({ ...fake(id, name, children), type: 'SECTION' });
+  const tree = () => [fake('a', 'A'), section('s', 'CV', [fake('b', 'B'), section('t', 'Annexes', [fake('c', 'C')])]), fake('d', 'D')];
+
+  it('pageFrames : les sections sont remplacées par leurs frames (sections imbriquées comprises)', () => {
+    expect(pageFrames(tree()).map(n => n.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+  it('pageFrames withSections : garde aussi les sections (une section suivie avant reste « sur la page »)', () => {
+    expect(pageFrames(tree(), true).map(n => n.id)).toEqual(['a', 's', 'b', 't', 'c', 'd']);
+  });
+  it('listFrames : ordre du panneau Calques, chaque frame porte sa section', () => {
+    expect(listFrames(tree()).map(f => [f.id, f.section?.name ?? null])).toEqual([
+      ['d', null], ['c', 'Annexes'], ['b', 'CV'], ['a', null],
+    ]);
+  });
+  it('topFrames : un calque cliqué dans une frame de section met en avant la frame, pas la section', () => {
+    type N = { id: string; type: string; parent: N | null };
+    const page: N = { id: 'page', type: 'PAGE', parent: null };
+    const sec: N = { id: 's', type: 'SECTION', parent: page };
+    const frame: N = { id: 'f', type: 'FRAME', parent: sec };
+    const child: N = { id: 'c', type: 'RECTANGLE', parent: frame };
+    expect(topFrames([child], 'page').map(n => n.id)).toEqual(['f']);
+    expect(topFrames([sec], 'page')).toEqual([]); // la section elle-même : rien à mettre en avant
+  });
+  it('locateFrame : retrouve une frame rangée dans une section', () => {
+    expect(locateFrame([fake('p1', 'Page', tree())], 'c')?.node.id).toBe('c');
+  });
+});
+
+describe('groupBySection — en-têtes de la liste', () => {
+  const e = (id: string, section?: string) => ({ id, key: id, name: id, type: 'FRAME', tracked: false, nodes: 0, ...(section ? { section: { id: section, name: section } } : {}) });
+  it('regroupe les frames consécutives d’une même section ; hors section : groupe sans en-tête', () => {
+    const groups = groupBySection([e('d'), e('c', 'S'), e('b', 'S'), e('a')]);
+    expect(groups.map(g => [g.section?.name ?? null, g.frames.map(f => f.id)])).toEqual([
+      [null, ['d']], ['S', ['c', 'b']], [null, ['a']],
+    ]);
+  });
+  it('liste vide → aucun groupe', () => expect(groupBySection([])).toEqual([]));
 });

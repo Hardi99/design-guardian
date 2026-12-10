@@ -20,7 +20,7 @@ let capturedComponents = new Map<string, ComponentInfo>();
 import { IDENTITY_KEY } from './identity.js';
 import { ensureNodeIdentity, propagateIdentity, claimIdentity, readDgId, findByDgId, adoptMovedIdentities, type BranchNode, type IdentifiableNode } from './figmaIdentity.js';
 import { decodeBase64Utf8 } from './utils.js';
-import { listFrames, locateFrame, topFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
+import { listFrames, locateFrame, topFrames, pageFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
 
 figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 
@@ -241,7 +241,7 @@ figma.ui.onmessage = async (raw: unknown) => {
 
     case 'SET_TRACKED': { // suivre : une case ou « Tout suivre » ; ne plus suivre : menu ⋯ d'une frame
       const ids = new Set(msg.nodeIds);
-      const nodes = figma.currentPage.children.filter(n => ids.has(n.id)) as unknown as TrackableNode[];
+      const nodes = pageFrames(figma.currentPage.children).filter(n => ids.has(n.id)) as unknown as TrackableNode[];
       // Ne plus suivre n'efface rien (l'historique reste, et reprend si on la suit à nouveau) : pas de
       // confirmation, mais l'auteur est noté sur la frame et la notification propose d'annuler.
       const by = { by: figma.currentUser?.name ?? 'Quelqu’un', at: new Date().toISOString() };
@@ -615,7 +615,7 @@ const HISTORY_PAGE = 'dg/_history';
 const HISTORY_KEEP_N = 5;
 
 // Marques posées sur une copie d'historique (effacées sur la frame restaurée).
-const HISTORY_TAGS = ['dg_history_pending', 'dg_history_pending_at', 'dg_history_version', 'dg_history_versions', 'dg_history_asset', 'dg_history_vnum', 'dg_history_hash', 'dg_history_gold'];
+const HISTORY_TAGS = ['dg_history_pending', 'dg_history_pending_at', 'dg_history_version', 'dg_history_versions', 'dg_history_asset', 'dg_history_vnum', 'dg_history_hash', 'dg_history_gold', 'dg_history_parent'];
 
 /** Page dg/_history chargée (dynamic-page : seule cette page, pas tout le fichier). */
 async function historyPage(create: boolean): Promise<PageNode | undefined> {
@@ -724,6 +724,7 @@ async function prepareCopies(pageId: string, frames: Array<{ node: SceneNode; sn
       copy.setPluginData('dg_history_pending_at', String(Date.now()));
       copy.setPluginData('dg_history_asset', key);
       copy.setPluginData('dg_history_hash', hash);
+      copy.setPluginData('dg_history_parent', node.parent?.type === 'SECTION' ? node.parent.id : ''); // la restauration la remet dans sa section
       copy.locked = true;
     }
     pendingCover = { pageId, captureId, copyIds: cover };
@@ -788,12 +789,17 @@ async function protectHistory(versionId: string, gold: boolean): Promise<void> {
 
 // Remplace la frame par une copie de sa copie d'historique, à sa place dans la pile (ou la
 // fait revenir si elle a été supprimée). L'identité (dg_id) est conservée.
-function restoreFromCopy(hist: PageNode, page: PageNode, copyId: string, live: SceneNode | undefined): SceneNode {
+// Parent : celui de la frame vivante ; supprimée, sa section d'origine si elle existe encore sur la page, sinon la page.
+async function restoreFromCopy(hist: PageNode, page: PageNode, copyId: string, live: SceneNode | undefined): Promise<SceneNode> {
   const stored = hist.children.find(c => c.id === copyId) as SceneNode & { clone(): SceneNode };
   const fresh = stored.clone();
+  const sectionId = stored.getPluginData('dg_history_parent');
   for (const k of HISTORY_TAGS) fresh.setPluginData(k, '');
   fresh.locked = false;
-  page.insertChild(live ? page.children.indexOf(live) : page.children.length, fresh);
+  const section = !live && sectionId ? await figma.getNodeByIdAsync(sectionId) : null;
+  const parent: ChildrenMixin = live?.parent && 'insertChild' in live.parent ? live.parent as ChildrenMixin
+    : section?.type === 'SECTION' && isOnCurrentPage(section) ? section : page;
+  parent.insertChild(live ? parent.children.indexOf(live) : parent.children.length, fresh);
   // PAS propagateIdentity : elle ré-identifierait la copie (prise pour un doublon) → frame en double.
   claimIdentity(fresh as unknown as BranchNode, stored.getPluginData('dg_history_asset') || undefined);
   live?.remove();
@@ -807,13 +813,14 @@ async function restorePage(versionId: string, snapshot: FigmaSnapshot): Promise<
   if (!page) { fail('La page de cette itération n\'existe plus.'); return; }
   if (page.id !== figma.currentPage.id) await figma.setCurrentPageAsync(page);
   const hist = await historyPage(false);
-  const live = new Map(page.children.map(n => [frameKey(n as unknown as TrackableNode), n]));
+  // Frames des sections comprises, et les sections elles-mêmes (historiques où une section était suivie).
+  const live = new Map(pageFrames(page.children, true).map(n => [frameKey(n as unknown as TrackableNode), n]));
   const steps = planPageRestore(snapshot.root.children ?? [], hist ? readHistoryFrames(hist) : [], versionId, live);
   let exact = 0, partial = 0, missing = 0;
   const restored: SceneNode[] = [];
   for (const step of steps) {
     try {
-      if (step.kind === 'copy') { restored.push(restoreFromCopy(hist!, page, step.copyId, step.live)); exact++; }
+      if (step.kind === 'copy') { restored.push(await restoreFromCopy(hist!, page, step.copyId, step.live)); exact++; }
       else if (step.kind === 'reapply') {
         const currMap = new Map<string, NodeSnapshot>();
         flattenSnapshot(extractSnapshot(step.live), currMap);
@@ -835,7 +842,8 @@ async function handleSnapshot(): Promise<void> {
     return;
   }
 
-  const tracked = page.children.filter(c => isTracked(c as unknown as TrackableNode));
+  const units = pageFrames(page.children); // une section n'est jamais suivie : ses frames le sont
+  const tracked = units.filter(c => isTracked(c as unknown as TrackableNode));
   if (tracked.length === 0) {
     fail('Aucune frame suivie. Clique sur « Suivre » à côté des frames à protéger, puis relance la capture.');
     return;
@@ -850,7 +858,7 @@ async function handleSnapshot(): Promise<void> {
     const b = 'absoluteBoundingBox' in n ? n.absoluteBoundingBox : null;
     return b ? { id: n.id, x: b.x, y: b.y, w: b.width, h: b.height } : null;
   };
-  const others = page.children.filter(c => !isTracked(c as unknown as TrackableNode));
+  const others = units.filter(c => !isTracked(c as unknown as TrackableNode));
   const hostOf = assignFloating(
     others.map(boxOf).filter((b): b is Box => b !== null),
     tracked.map(boxOf).filter((b): b is Box => b !== null),
@@ -888,7 +896,8 @@ async function handleSnapshot(): Promise<void> {
       children: tracked.map(withFloating),
     },
     // Frames encore sur la page (suivies ou non) : une frame sortie du suivi et absente d'ici a été supprimée.
-    pageKeys: page.children.flatMap(c => { const dg = c.getPluginData(IDENTITY_KEY); return dg ? [c.id, dg] : [c.id]; }),
+    // Sections comprises : une section suivie avant n'est pas « supprimée » parce qu'elle n'est plus suivie.
+    pageKeys: pageFrames(page.children, true).flatMap(c => { const dg = c.getPluginData(IDENTITY_KEY); return dg ? [c.id, dg] : [c.id]; }),
   };
 
   // Clone d'historique PROVISOIRE (première frame suivie) : restauration par frame et clones
