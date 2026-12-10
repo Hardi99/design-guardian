@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { historyEntries, isIteration, iterationsOf, activeFilter, latestIteration } from './history.js';
+import { historyEntries, isIteration, iterationsOf, activeFilter, latestIteration, defaultChip } from './history.js';
 import type { Version } from './store.js';
 
 type St = 'initial' | 'modified' | 'unchanged';
@@ -117,4 +117,15 @@ describe('latestIteration — la carte résumé ouvre la dernière vraie itérat
     expect(latestIteration(vs)?.id).toBe('v2');
     expect(latestIteration([])).toBeNull();
   });
+});
+
+// Plus de vue mélangée : une puce est toujours choisie quand il y en a.
+describe('defaultChip — la puce choisie quand aucune ne l’a été', () => {
+  const chips = [{ key: 'k-Accueil', id: 'id-Accueil' }, { key: 'k-Profil', id: 'id-Profil' }, { key: 'k-Aide', id: 'id-Aide' }];
+  const hist = [v(1, [['Accueil', 'initial'], ['Profil', 'initial']]), v(2, [['Accueil', 'unchanged'], ['Profil', 'modified']]), v(3, [['Accueil', 'unchanged'], ['Profil', 'unchanged']])];
+  it('la frame sélectionnée dans Figma', () => expect(defaultChip(chips, ['k-Aide'], hist)).toBe(chips[2]));
+  it('sinon la dernière frame qui a changé', () => expect(defaultChip(chips, [], hist)).toBe(chips[1]));
+  it('sélection hors des puces : ignorée', () => expect(defaultChip(chips, ['autre'], hist)).toBe(chips[1]));
+  it('aucune frame n’a encore changé : la 1re puce', () => expect(defaultChip(chips, [], [])).toBe(chips[0]));
+  it('moins de 2 puces : pas de puce', () => expect(defaultChip(chips.slice(0, 1), [], hist)).toBeNull());
 });
