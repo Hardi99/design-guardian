@@ -98,9 +98,12 @@ export function listFrames(children: readonly TrackableNode[]): FrameEntry[] {
 }
 
 /** Éléments suivables d'une page, dans l'ordre de la page : ses enfants, une section étant
- *  remplacée par son contenu (sections imbriquées comprises). Une section n'est jamais suivie. */
-export function pageFrames<N extends { type: string; readonly children?: readonly N[] }>(children: readonly N[]): N[] {
-  return children.flatMap(n => (n.type === 'SECTION' ? pageFrames(n.children ?? []) : [n]));
+ *  remplacée par son contenu (sections imbriquées comprises). Une section n'est jamais suivie.
+ *  `withSections` garde aussi les sections : historiques d'avant, où une section était suivie. */
+export function pageFrames<N extends { type: string; readonly children?: readonly N[] }>(children: readonly N[], withSections = false): N[] {
+  return children.flatMap(n => (n.type === 'SECTION'
+    ? [...(withSections ? [n] : []), ...pageFrames(n.children ?? [], withSections)]
+    : [n]));
 }
 
 // Lecture seule : lister ne stampe rien (le dg_id est posé à la capture). Le dg_id n'est la

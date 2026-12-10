@@ -214,6 +214,9 @@ describe('sections — leurs frames sont suivies, pas elles', () => {
   it('pageFrames : les sections sont remplacées par leurs frames (sections imbriquées comprises)', () => {
     expect(pageFrames(tree()).map(n => n.id)).toEqual(['a', 'b', 'c', 'd']);
   });
+  it('pageFrames withSections : garde aussi les sections (une section suivie avant reste « sur la page »)', () => {
+    expect(pageFrames(tree(), true).map(n => n.id)).toEqual(['a', 's', 'b', 't', 'c', 'd']);
+  });
   it('listFrames : ordre du panneau Calques, chaque frame porte sa section', () => {
     expect(listFrames(tree()).map(f => [f.id, f.section?.name ?? null])).toEqual([
       ['d', null], ['c', 'Annexes'], ['b', 'CV'], ['a', null],
