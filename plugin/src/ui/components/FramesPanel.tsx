@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import type { Version } from '../../store.js';
 import { frameStats } from '../../frameNav.js';
 import { estimateMs, WARN_MS, type FrameEntry } from '../../trackedFrames.js';
@@ -29,8 +29,14 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
   const pageName = list?.pageName ?? '';
   const capturable = list?.capturable ?? true;
   const [q, setQ] = useState('');
+  const selected = useAppStore(s => s.selection); // frames sélectionnées dans Figma (clés)
+  const rows = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(() => { send({ type: 'REQUEST_FRAMES' }); }, []); // liste à jour (calques comptés) à l'ouverture
+  // Frame sélectionnée dans Figma : amenée à l'écran tout de suite, même loin dans la liste.
+  useEffect(() => {
+    if (selected.length === 1) rows.current.get(selected[0])?.scrollIntoView({ block: 'center' });
+  }, [selected, list]);
 
   const tracked = frames.filter(f => f.tracked);
   const ms = estimateMs(frames);
@@ -90,8 +96,11 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
       {shown.map(f => {
         const stats = frameStats(versions, f.key);
         const hasHistory = stats.versions > 0;
+        const isSel = selected.includes(f.key);
         return (
-          <div key={f.id} class="flex items-center gap-2 h-8 pl-3 pr-3 text-[12px] hover:bg-dg-hover">
+          <div key={f.id} ref={el => { if (el) rows.current.set(f.key, el); else rows.current.delete(f.key); }}
+            aria-current={isSel ? 'true' : undefined}
+            class={`flex items-center gap-2 h-8 pl-2.5 pr-3 border-l-2 text-[12px] ${isSel ? 'border-dg-accent bg-dg-accent-soft font-semibold' : 'border-transparent hover:bg-dg-hover'}`}>
             {/* Suivie : une coche (état, pas un interrupteur). Arrêter passe par le menu ⋯, jamais par un clic distrait. */}
             <span class="w-3.5 flex-shrink-0 text-dg-accent-text" aria-hidden="true">{f.tracked && <IconCheck />}</span>
             <FrameIcon />

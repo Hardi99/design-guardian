@@ -121,6 +121,7 @@ function App() {
           break;
         }
         case 'RENDERING': appStore.getState().setRendering(msg.versionIds); break;
+        case 'SELECTION': appStore.getState().setSelection(msg.keys); break;
         case 'PRESENCE':
           setSplitOffer(msg.offer ? { here: msg.here, elsewhere: msg.elsewhere } : null);
           break;

@@ -20,7 +20,7 @@ let capturedComponents = new Map<string, ComponentInfo>();
 import { IDENTITY_KEY } from './identity.js';
 import { ensureNodeIdentity, propagateIdentity, claimIdentity, readDgId, findByDgId, adoptMovedIdentities, type BranchNode, type IdentifiableNode } from './figmaIdentity.js';
 import { decodeBase64Utf8 } from './utils.js';
-import { listFrames, locateFrame, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
+import { listFrames, locateFrame, topFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
 
 figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 
@@ -28,9 +28,19 @@ figma.showUI(__html__, { width: 400, height: 600, themeColors: true });
 function sendFileInfo(fileKey: string) {
   send({ type: 'FILE_INFO', fileKey, fileName: figma.root.name, pageId: figma.currentPage.id, pageName: figma.currentPage.name });
 }
+// Frame sélectionnée dans Figma (canvas ou panneau Calques) : mise en avant dans la liste du plugin.
+// Elle n'entre pas dans le suivi : suivre reste un choix volontaire (bouton « Suivre »).
+function sendSelection(): void {
+  const page = figma.currentPage;
+  const frames = topFrames(page.selection as unknown as Array<{ id: string; parent: never }>, page.id) as unknown as TrackableNode[];
+  send({ type: 'SELECTION', keys: frames.map(frameKey) });
+}
+figma.on('selectionchange', sendSelection);
+
 figma.on('currentpagechange', () => {
   send({ type: 'PAGE_CHANGED', pageId: figma.currentPage.id, pageName: figma.currentPage.name });
   sendFrames(); // l'accueil affiche les frames (et le sélecteur) de la nouvelle page
+  sendSelection();
 });
 
 // documentAccess: "dynamic-page" → charger toutes les pages est coûteux sur les gros
@@ -207,7 +217,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       await figma.clientStorage.setAsync('dg_vcache_' + msg.assetId, { versions: msg.versions, branches: msg.branches });
       break;
 
-    case 'REQUEST_FRAMES': sendFrames(); break;
+    case 'REQUEST_FRAMES': sendFrames(); sendSelection(); break;
 
     case 'SHOW_ON_CANVAS': {
       // Page courante d'abord (aucun chargement) ; sinon toutes les pages (chargement différé).

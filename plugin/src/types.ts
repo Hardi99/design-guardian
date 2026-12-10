@@ -96,6 +96,7 @@ export type MainToUI =
   | { type: 'PRESENCE'; here: string[]; elsewhere: string[]; offer: boolean } // tri d'un projet partagé (cf. fileSplit.ts)
   | { type: 'SPLIT_READY'; fileKey: string; previous: string } // nouvel id écrit dans le fichier
   | { type: 'FRAME_RENDERED'; versionId: string; key: string; b64: string; kind: 'svg' | 'png'; bg?: string } // un rendu de frame prêt (bg = fond de la frame)
+  | { type: 'SELECTION'; keys: string[] } // frames sélectionnées dans Figma (clés)
   | { type: 'RENDERING'; versionIds: string[] } // versions dont un rendu est en route (cette session)
   | { type: 'INIT_ERROR'; message: string } // démarrage impossible (ex. fichier en lecture seule sans identifiant)
   | { type: 'BRANCH_CREATED'; branchName: string }
