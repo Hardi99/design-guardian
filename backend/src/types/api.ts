@@ -210,16 +210,6 @@ export const statusSchema = z.object({
 });
 export type StatusRequest = z.infer<typeof statusSchema>;
 
-export const restoreSchema = z.object({
-  branch_name: z.string().min(1).max(100),
-  author: z.object({
-    figma_id: z.string(),
-    name: z.string(),
-    avatar_url: z.string().optional(),
-  }),
-});
-export type RestoreRequest = z.infer<typeof restoreSchema>;
-
 // ── Pont billing↔identité (device-code) ──────────────────────────────────────
 export const linkStartSchema = z.object({
   figma_user_id: z.string().min(1).max(64),

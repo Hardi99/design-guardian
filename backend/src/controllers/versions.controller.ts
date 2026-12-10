@@ -4,11 +4,11 @@ import { getSupabaseClient, getSupabaseStorage } from '../config/supabase.js';
 import { pluginMiddleware } from '../middleware/plugin.middleware.js';
 import { generateSvgFromSnapshot } from '../services/svg-generator.service.js';
 import type { VersionTreeResponse, ApproveVersionResponse, ErrorResponse } from '../types/api.js';
-import { statusSchema, restoreSchema } from '../types/api.js';
-import { createVersionAtomic, resolveSnapshot, downloadSnapshot, renderPathFor } from '../services/versioning.service.js';
+import { statusSchema } from '../types/api.js';
+import { resolveSnapshot, renderPathFor } from '../services/versioning.service.js';
 import { netDelta } from '../services/net-delta.service.js';
 import { nodeBboxRelative, renderFrame } from '../services/geometry.service.js';
-import { generateAndStoreSummary, summarizeDelta } from '../services/checkpoint-ai.service.js';
+import { summarizeDelta } from '../services/checkpoint-ai.service.js';
 import type { Version } from '../types/database.js';
 import type { ProjectEnv } from '../types/hono.js';
 import type { FigmaSnapshot, DeltaJSON } from '../types/figma.js';
@@ -281,93 +281,9 @@ versionsRouter.get('/versions/:id', pluginMiddleware, async (c) => {
     // Entrées/sorties de périmètre : à afficher À PART, jamais mêlées aux vrais ajouts
     // et suppressions — sinon le changelog présente un changement de suivi comme un
     // changement de design.
-    scope_in:  delta?.scopeIn  ?? null,
     scope_out: delta?.scopeOut ?? null,
     node_diffs: frame ? nodeDiffs.filter(n => n.viewport === frame) : nodeDiffs,
   });
-});
-
-/**
- * POST /api/versions/versions/:id/restore
- * Creates a new checkpoint on the given branch using an older version's snapshot.
- * The snapshot is fetched from Storage server-side — the frontend never needs to send it.
- * EXPLICABLE : diffs the restored state against the target branch's current head and
- * fires an AI patch note (fire-and-forget).
- */
-versionsRouter.post('/versions/:id/restore', pluginMiddleware, zValidator('json', restoreSchema), async (c) => {
-  const supabase = getSupabaseClient();
-  const storage = getSupabaseStorage();
-  const { branch_name, author } = c.req.valid('json');
-
-  // Charger la version source + vérifier l'ownership (garde partagé).
-  const owned = await loadOwnedVersion(supabase, c.req.param('id'), c.get('projectId'));
-  if ('error' in owned) {
-    return owned.error === 'forbidden'
-      ? c.json<ErrorResponse>({ error: 'Forbidden' }, 403)
-      : c.json<ErrorResponse>({ error: 'Version not found' }, 404);
-  }
-  const src = owned.version as unknown as {
-    asset_id: string; version_number: number; branch_name: string;
-    figma_node_id: string | null; storage_path: string | null;
-  };
-
-  const snapshot = await resolveSnapshot(storage, src);
-  if (!snapshot) return c.json<ErrorResponse>({ error: 'Snapshot not found in storage' }, 404);
-
-  // Création atomique sur la branche cible. Restore EXPLICABLE : on diffe l'état
-  // restauré contre le head courant de la branche cible (ce que le restore change).
-  let pendingDelta: DeltaJSON | null = null;
-  const result = await createVersionAtomic(supabase, storage, {
-    assetId: src.asset_id,
-    branchName: branch_name,
-    snapshot,
-    renderB64: null, // le render pixel-perfect est copié depuis la source ci-dessous
-    figmaNodeId: src.figma_node_id,
-    author,
-    computeMeta: async (prev) => {
-      pendingDelta = null; // reset par tentative : sur retry 23505, seul le dernier slot fait foi
-      const baseSummary = `Restauration depuis v${src.version_number} (${src.branch_name})`;
-      if (!prev?.storage_path) return { analysisJson: null, aiSummary: baseSummary };
-      const headSnap = await downloadSnapshot(storage, prev.storage_path);
-      if (!headSnap) return { analysisJson: null, aiSummary: baseSummary };
-      const delta = netDelta(headSnap, snapshot);
-      if (delta.totalChanges > 0) pendingDelta = delta;
-      return { analysisJson: delta.totalChanges > 0 ? delta : null, aiSummary: baseSummary };
-    },
-  });
-
-  if (!result.ok) return c.json<ErrorResponse>({ error: result.error }, result.status);
-  if (result.skipped) return c.json<ErrorResponse>({ error: 'Restore produced no version' }, 500); // computeMeta ne saute jamais ici
-  const { version } = result;
-
-  // Copier le render pixel-perfect de la source si présent (best-effort) — blob binaire,
-  // avec repli sur l'ancien `_render.json` (versions pré-migration) pour ne pas perdre le rendu.
-  if (src.storage_path && version.storage_path) {
-    const store = storage.from(SNAPSHOTS_BUCKET);
-    const copies: { ext: string; ctype: string }[] = [
-      { ext: 'png',  ctype: 'image/png' },
-      { ext: 'svg',  ctype: 'image/svg+xml' },
-      { ext: 'json', ctype: 'application/json' }, // legacy
-    ];
-    for (const { ext, ctype } of copies) {
-      const { data: renderData } = await store.download(src.storage_path.replace('.json', `_render.${ext}`));
-      if (renderData) {
-        await store.upload(version.storage_path.replace('.json', `_render.${ext}`), await renderData.arrayBuffer(), { contentType: ctype, upsert: true });
-        break;
-      }
-    }
-  }
-
-  // Patch Note IA expliquant ce que le restore a changé (fire-and-forget) ; remplace
-  // l'ai_summary constant par un résumé du delta dès qu'il est généré.
-  if (pendingDelta) {
-    void generateAndStoreSummary({
-      versionId: version.id, delta: pendingDelta, authorName: author.name,
-      branchName: branch_name, versionNumber: version.version_number, projectName: 'Design Guardian',
-    });
-  }
-
-  return c.json({ version }, 201);
 });
 
 /**

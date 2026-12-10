@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateSvgFromSnapshot, generateSvgFromNode, findNodeById } from '../services/svg-generator.service.js';
+import { generateSvgFromSnapshot, findNodeById } from '../services/svg-generator.service.js';
 import type { FigmaSnapshot, NodeSnapshot } from '../types/figma.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -181,15 +181,6 @@ describe('findNodeById', () => {
   });
 });
 
-// ─── generateSvgFromNode ──────────────────────────────────────────────────────
-
-describe('generateSvgFromNode', () => {
-  it('produces a standalone SVG for a single node', () => {
-    const svg = generateSvgFromNode(makeNode({ width: 50, height: 50 }));
-    expect(svg).toMatch(/^<svg/);
-    expect(svg).toContain('viewBox="0 0 50 50"');
-  });
-});
 
 // ─── FRAME / GROUP (conteneurs + enfants) ───────────────────────────────────────
 

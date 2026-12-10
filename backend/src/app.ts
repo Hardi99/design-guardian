@@ -109,10 +109,6 @@ export function createApp() {
   app.route('/api/assets', assetsRouter);
   app.route('/api/checkpoints', checkpointsRouter);
   app.route('/api/versions', versionsRouter);
-  // Alias historique : le plugin déployé appelle encore /api/branches (les routes portent
-  // surtout des *versions* : diff, restore, snapshot, status ; seule /tree liste les branches).
-  // À retirer quand tous les plugins sont passés au préfixe /api/versions.
-  app.route('/api/branches', versionsRouter);
   app.route('/api/notifications', notificationsRouter);
   app.route('/api/payments', paymentsRouter);
   app.route('/api/link', linkRouter);

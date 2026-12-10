@@ -110,7 +110,7 @@ export function getOpenApiSpec() {
       { name: 'Projects', description: 'Project management (one project = one Figma file)' },
       { name: 'Assets', description: 'Tracked design assets within a project' },
       { name: 'Checkpoints', description: 'Create new version checkpoints from the Figma plugin' },
-      { name: 'Versions', description: 'Browse, compare, restore design versions' },
+      { name: 'Versions', description: 'Browse and compare design versions' },
       { name: 'Auth', description: 'API key verification' },
     ],
     paths: {
@@ -431,33 +431,6 @@ export function getOpenApiSpec() {
           responses: {
             '200': { description: 'OK', content: { 'application/json': { schema: { type: 'object', properties: { snapshot: { type: 'object', description: 'FigmaSnapshot' } } } } } },
             '404': { description: 'Not found', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
-          },
-        },
-      },
-      '/api/versions/versions/{id}/restore': {
-        post: {
-          tags: ['Versions'],
-          summary: 'Restore an older version as a new checkpoint',
-          description: 'Creates a new version on the target branch whose snapshot is identical to the source version. Copies the pixel-perfect render if available.',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-          requestBody: {
-            required: true,
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['branch_name', 'author'],
-                  properties: {
-                    branch_name: { type: 'string', example: 'main' },
-                    author: { $ref: '#/components/schemas/Author' },
-                  },
-                },
-              },
-            },
-          },
-          responses: {
-            '201': { description: 'Restore checkpoint created', content: { 'application/json': { schema: { type: 'object', properties: { version: { $ref: '#/components/schemas/Version' } } } } } },
-            '404': { description: 'Source version or snapshot not found', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           },
         },
       },
