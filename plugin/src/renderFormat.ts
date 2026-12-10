@@ -8,6 +8,11 @@ export function chooseFormat(svgB64Len: number, svgMax = SVG_MAX_B64): 'svg' | '
   return svgB64Len <= svgMax ? 'svg' : 'png';
 }
 
+/** Longueur base64 de `bytes` octets, sans encoder (4 caractères par groupe de 3 octets). */
+export function b64Length(bytes: number): number {
+  return Math.ceil(bytes / 3) * 4;
+}
+
 // Fond de la frame tel que le canvas le montre. L'export l'omet quand « Afficher dans les
 // exports » est décoché sur le remplissage : l'aperçu le remet dessous (sinon fond transparent).
 type PaintLike = { type: string; color?: { r: number; g: number; b: number }; opacity?: number; visible?: boolean };

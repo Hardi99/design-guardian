@@ -4,7 +4,7 @@
 
 import type { MainToUI, UIToMain, NodeSnapshot, FigmaFill, FigmaStroke, FigmaVectorPath, FigmaEffect, FigmaSnapshot } from './types';
 import type { Asset, Version } from './store.js';
-import { frameBackground, chooseFormat, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
+import { frameBackground, chooseFormat, b64Length, PNG_MAX_B64, PNG_SCALES } from './renderFormat';
 import { computeCornerRadii, type CornerInput } from './cornerRadii.js';
 import { changedProps, pickMatch, planResize } from './restoreDiff.js';
 import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, captureCopies, dropVersion, type HistoryFrameInfo } from './restoreClone.js';
@@ -880,20 +880,17 @@ async function handleSnapshot(): Promise<void> {
 async function exportRender(node: SceneNode): Promise<{ b64: string; kind: 'svg' | 'png' } | null> {
   if (!('exportAsync' in node)) return null;
   const exportNode = node as ExportMixin;
-  const toB64 = (bytes: Uint8Array): string => {
-    const CHUNK = 8192; let b = '';
-    for (let i = 0; i < bytes.length; i += CHUNK) b += String.fromCharCode(...Array.from(bytes.slice(i, Math.min(i + CHUNK, bytes.length))));
-    return btoa(b);
-  };
+  // Tailles mesurées sur les octets ; seul le rendu retenu est encodé, en natif (figma.base64Encode).
+  // Encoder chaque export en JS gelait Figma plusieurs secondes après une capture lourde.
   try {
-    const svgB64 = toB64(await exportNode.exportAsync({ format: 'SVG' }));
-    if (chooseFormat(svgB64.length) === 'svg') return { b64: svgB64, kind: 'svg' };
-    let png = '';
+    const svg = await exportNode.exportAsync({ format: 'SVG' });
+    if (chooseFormat(b64Length(svg.length)) === 'svg') return { b64: figma.base64Encode(svg), kind: 'svg' };
+    let png: Uint8Array = new Uint8Array();
     for (const s of PNG_SCALES) {
-      png = toB64(await exportNode.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: s } }));
-      if (png.length <= PNG_MAX_B64 || s === 0.5) break;
+      png = await exportNode.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: s } });
+      if (b64Length(png.length) <= PNG_MAX_B64 || s === 0.5) break;
     }
-    return { b64: png, kind: 'png' };
+    return { b64: figma.base64Encode(png), kind: 'png' };
   } catch (e) {
     console.log('[DG] export failed:', e);
     return null;
