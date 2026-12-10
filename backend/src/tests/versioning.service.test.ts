@@ -46,7 +46,7 @@ function dbFirstSuccess() {
 }
 
 describe('createVersionAtomic — capture sans changement', () => {
-  it('computeMeta renvoie skip : rien n’est inséré, le snapshot envoyé est supprimé', async () => {
+  it('computeMeta renvoie skip : rien n’est inséré ni écrit en Storage', async () => {
     const { storage, bucket } = storageWithSpies();
     const insert = vi.fn();
     const prev = { id: 'p', version_number: 4, storage_path: 'x/v4.json' };
@@ -60,7 +60,8 @@ describe('createVersionAtomic — capture sans changement', () => {
     });
     expect(r).toEqual({ ok: true, skipped: true, prev });
     expect(insert).not.toHaveBeenCalled();
-    expect(bucket.remove).toHaveBeenCalledWith([expect.stringContaining('v5.json'), expect.stringContaining('v5_render')]);
+    expect(bucket.upload).not.toHaveBeenCalled();
+    expect(bucket.remove).not.toHaveBeenCalled();
   });
 });
 
@@ -140,7 +141,7 @@ describe('createVersionAtomic', () => {
     expect(bucket.remove).toHaveBeenCalledWith(['a/main/v3.json', 'a/main/v3_render.svg']);
   });
 
-  it('nettoie le snapshot orphelin si computeMeta lève (et renvoie 500 sans retenter)', async () => {
+  it('computeMeta lève : 500 sans retenter, rien écrit en Storage', async () => {
     const db = dbWithConflictThenSuccess();
     const { storage, bucket } = storageWithSpies();
     const res = await createVersionAtomic(db as never, storage as never, {
@@ -151,6 +152,6 @@ describe('createVersionAtomic', () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.status).toBe(500);
     expect(db._inserts()).toBe(0); // pas d'insert tenté
-    expect(bucket.remove).toHaveBeenCalledWith(['a/main/v3.json', 'a/main/v3_render.svg']);
+    expect(bucket.upload).not.toHaveBeenCalled(); // le diff passe avant l'upload
   });
 });

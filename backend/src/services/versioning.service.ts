@@ -69,9 +69,9 @@ const MAX_ATTEMPTS = 5;
 
 /**
  * Crée une version de façon atomique vis-à-vis de la concurrence :
- * claim d'un numéro libre → upload snapshot (upsert:false) → insert. Sur collision
+ * numéro libre → diff (computeMeta) → upload snapshot (upsert:false) → insert. Sur collision
  * (23505 ou upload déjà présent) on incrémente et on réessaie. computeMeta est appelé
- * à chaque tentative avec le `prev` réel du slot retenu (diff calculé pour le bon parent).
+ * à chaque tentative avec le `prev` réel du slot visé (diff calculé pour le bon parent).
  */
 export async function createVersionAtomic(
   db: SupabaseClient,
@@ -92,19 +92,24 @@ export async function createVersionAtomic(
     const nextVersion = prevTyped ? prevTyped.version_number + 1 : 1;
     const path = snapshotPath(input.assetId, input.branchName, nextVersion);
 
+    // Diff AVANT l'upload : une capture vide ne touche jamais Storage. Sur collision, la
+    // tentative suivante recalcule contre le nouveau prev (computeMeta est idempotent).
+    let meta: Awaited<ReturnType<CreateVersionInput['computeMeta']>>;
+    try {
+      meta = await input.computeMeta(prevTyped);
+    } catch (e) {
+      return { ok: false, status: 500, error: e instanceof Error ? e.message : 'version creation failed' };
+    }
+    if ('skip' in meta) return { ok: true, skipped: true, prev: prevTyped as PrevVersion };
+
     const { error: upErr } = await uploadSnapshot(storage, path, input.snapshot);
     if (upErr) continue; // chemin déjà pris par une requête concurrente → on réessaie
 
-    // À partir d'ici un snapshot existe en Storage : toute sortie anormale (computeMeta
-    // qui throw, échec d'insert) doit nettoyer le blob orphelin (+ son rendu _render.{ext}).
+    // À partir d'ici un snapshot existe en Storage : toute sortie anormale (upload du rendu,
+    // échec d'insert) doit nettoyer le blob orphelin (+ son rendu _render.{ext}).
     const kind = input.renderKind === 'png' ? 'png' : 'svg';
     const renderPath = renderPathFor(path, kind);
     try {
-      const meta = await input.computeMeta(prevTyped);
-      if ('skip' in meta) { // capture vide : rien à garder
-        await storage.from(SNAPSHOTS_BUCKET).remove([path, renderPath]);
-        return { ok: true, skipped: true, prev: prevTyped as PrevVersion };
-      }
 
       // Repli rétrocompatible : les anciens clients envoient encore le rendu dans le POST.
       // Le nouveau chemin le pousse via POST /checkpoints/:id/render (hors flux critique).
@@ -140,7 +145,7 @@ export async function createVersionAtomic(
 
       return { ok: true, version: version as Version, prev: prevTyped, analysisJson: meta.analysisJson };
     } catch (e) {
-      // computeMeta (diff/IA) ou l'upload du rendu a levé → on ne retente pas (ce n'est pas
+      // L'upload du rendu ou l'insert a levé → on ne retente pas (ce n'est pas
       // une collision transitoire) ; on supprime le snapshot orphelin et on remonte un 500.
       await storage.from(SNAPSHOTS_BUCKET).remove([path, renderPath]);
       return { ok: false, status: 500, error: e instanceof Error ? e.message : 'version creation failed' };
