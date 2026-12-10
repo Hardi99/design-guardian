@@ -150,6 +150,8 @@ export const createCheckpointSchema = z.object({
   notify_email: z.string().email().optional(),
   // Le plugin récent demande de ne pas enregistrer une capture où rien n'a changé.
   skip_unchanged: z.boolean().optional(),
+  // Capture lancée juste après une restauration : numéro de l'itération restaurée.
+  restored_from: z.number().int().positive().optional(),
   author: z.object({
     figma_id: z.string(),
     name: z.string(),

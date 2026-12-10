@@ -184,4 +184,5 @@ export interface DeltaJSON {
   // JAMAIS confondues avec added/removed — le design n'a pas changé, le périmètre si.
   scopeIn?:  Array<{ id: string; name: string }>;
   scopeOut?: Array<{ id: string; key?: string; name: string; deleted?: true }>; // key = dg_id || id (absente avant 2026-12-10) ; deleted : plus sur la page
+  restoredFrom?: number; // itération créée par une restauration : numéro de l'itération restaurée
 }

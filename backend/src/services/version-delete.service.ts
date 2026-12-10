@@ -38,9 +38,12 @@ export function isEmptyCapture(prev: FigmaSnapshot | null, a: Analysis): boolean
 
 /** Méta d'une capture, ou `skip` si elle est vide et que le client demande de ne pas l'enregistrer
  *  (`skip_unchanged` : le plugin publié ne l'envoie pas et garde l'ancien comportement). */
-export function captureMeta(prev: FigmaSnapshot | null, snap: FigmaSnapshot, skipUnchanged: boolean): Analysis | { skip: true } {
+export function captureMeta(prev: FigmaSnapshot | null, snap: FigmaSnapshot, skipUnchanged: boolean, restoredFrom?: number): Analysis | { skip: true } {
   const a = analyzeSnapshot(prev, snap);
-  return skipUnchanged && isEmptyCapture(prev, a) ? { skip: true } : a;
+  if (skipUnchanged && isEmptyCapture(prev, a)) return { skip: true };
+  // Capture qui suit une restauration : un texte qui dit le geste (le diff détaille ce qu'il a changé).
+  if (!restoredFrom) return a;
+  return { analysisJson: a.analysisJson && { ...a.analysisJson, restoredFrom }, aiSummary: `Restauration de #${restoredFrom}`, needsAi: null };
 }
 
 /** Fichiers Storage d'une version : son snapshot `vN.json` et ses rendus `vN_render*` (pas ceux de v1N). */

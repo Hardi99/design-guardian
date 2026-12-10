@@ -66,7 +66,7 @@ checkpointsRouter.post('/', pluginMiddleware, zValidator('json', createCheckpoin
       const prevSnapshot = downloaded
         ? await withReturningFrames(supabase, storage, { assetId: body.asset_id, branchName: body.branch_name }, downloaded, snap)
         : null;
-      const a = captureMeta(prevSnapshot, snap, body.skip_unchanged === true);
+      const a = captureMeta(prevSnapshot, snap, body.skip_unchanged === true, body.restored_from);
       if ('skip' in a) return a;
       pendingDelta = a.needsAi;
       return { analysisJson: a.analysisJson, aiSummary: a.aiSummary };

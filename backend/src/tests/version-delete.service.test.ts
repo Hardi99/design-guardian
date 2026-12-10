@@ -76,6 +76,19 @@ describe('captureMeta', () => {
     const m = captureMeta(same, same, false);
     expect('skip' in m).toBe(false);
   });
+
+  // Une restauration est une itération (l'historique s'allonge, il ne se réécrit pas), lisible d'un coup d'œil.
+  it('restauration : texte « Restauration de #N » sans IA, numéro gardé dans le diff', () => {
+    const m = captureMeta(same, page(frame('1:1', 'A', 0)), true, 3);
+    if ('skip' in m) throw new Error('attendu : une itération');
+    expect(m.aiSummary).toBe('Restauration de #3');
+    expect(m.needsAi).toBeNull();
+    expect(m.analysisJson?.restoredFrom).toBe(3);
+    expect(m.analysisJson?.totalChanges).toBeGreaterThan(0); // le diff montre ce que la restauration a changé
+  });
+  it('restauration qui ne change rien : pas d’itération', () => {
+    expect(captureMeta(same, same, true, 3)).toEqual({ skip: true });
+  });
 });
 
 // Stub Supabase : versions en mémoire, Storage avec un dossier de branche.
