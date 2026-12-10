@@ -10,7 +10,7 @@ try {
   loadEnv();
   console.log('✅ Environment variables loaded');
 } catch (error) {
-  console.error('❌ Failed to load environment variables');
+  console.error('❌ Failed to load environment variables', error);
   process.exit(1);
 }
 

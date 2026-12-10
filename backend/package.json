@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint src"
   },
   "keywords": [
     "svg",
@@ -38,9 +39,12 @@
     "zod": "^4.3.5"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^25.0.8",
     "@vitest/coverage-v8": "^4.0.18",
+    "eslint": "^10.16.0",
     "tsx": "^4.21.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^4.1.8"
   }
 }

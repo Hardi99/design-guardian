@@ -195,14 +195,12 @@ versionsRouter.get('/versions/:id', pluginMiddleware, async (c) => {
   // déduit du stockage (nd.significance === 'minor') ou, en repli legacy, de l'arbre
   // reconstruit à partir d'un snapshot déjà téléchargé plus haut (currentSnap).
   const hasStoredSig = !!delta && delta.modified.some(n => n.significance !== undefined);
-  let derived = new Set<string>();
   let notableModIds = new Set<string>();
   if (delta && hasStoredSig) {
-    derived = new Set(delta.modified.filter(n => n.significance === 'minor').map(n => n.nodeId));
     notableModIds = new Set(delta.modified.filter(n => n.significance === 'notable').map(n => n.nodeId));
   } else if (delta && currentSnap) {
     const tree = buildTreeMaps(currentSnap.root);
-    derived = derivedMoveIds(delta, tree.parent);
+    const derived = derivedMoveIds(delta, tree.parent);
     notableModIds = new Set(rankDelta(delta, derived).notableModified.map(n => n.nodeId));
   }
 
