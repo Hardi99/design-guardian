@@ -106,7 +106,10 @@ export const appStore = createStore<AppState>()((set) => ({
   // Changer d'asset réinitialise la branche : les branches sont PAR-asset, pas
   // globales. Sans ça, un nouvel asset hérite de la branche de l'ancien (bug fantôme).
   // …et la frame : elle appartient à l'asset précédent.
-  setAsset:       (asset)                  => set({ asset, branch: 'main', frame: null, filter: null, tab: null }),
+  // Même historique (mis à jour après une capture) : la vue ne bouge pas. Autre historique : on repart de zéro.
+  setAsset:       (asset)                  => set(st => (asset && st.asset?.id === asset.id
+    ? { asset }
+    : { asset, branch: 'main', frame: null, filter: null, tab: null })),
   setBranch:      (branch)                 => set({ branch }),
   setSnapshot:    (snapshot, renderSvgB64, renderKind) => set({ snapshot, renderSvgB64, renderKind }),
   setInitErr:     (initErr)                => set({ initErr }),
