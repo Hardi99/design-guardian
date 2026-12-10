@@ -96,6 +96,7 @@ export type MainToUI =
   | { type: 'PRESENCE'; here: string[]; elsewhere: string[]; offer: boolean } // tri d'un projet partagé (cf. fileSplit.ts)
   | { type: 'SPLIT_READY'; fileKey: string; previous: string } // nouvel id écrit dans le fichier
   | { type: 'FRAME_RENDERED'; versionId: string; key: string; b64: string; kind: 'svg' | 'png'; bg?: string } // un rendu de frame prêt (bg = fond de la frame)
+  | { type: 'RENDERING'; versionIds: string[] } // versions dont un rendu est en route (cette session)
   | { type: 'INIT_ERROR'; message: string } // démarrage impossible (ex. fichier en lecture seule sans identifiant)
   | { type: 'BRANCH_CREATED'; branchName: string }
   | { type: 'BRANCH_SWITCHED'; branchName: string }
@@ -125,6 +126,7 @@ export type UIToMain =
   | { type: 'RETRY_RENDERS' } // à l'ouverture : relance les rendus restés en route
   | { type: 'DELETE_VERSION'; versionId: string } // version supprimée : copies et rendus en attente
   | { type: 'RENDER_DONE'; versionId: string; key: string } // rendu bien reçu par le serveur
+  | { type: 'RENDER_FAILED'; versionId: string; key: string } // envoi échoué : reste en attente (prochaine ouverture), plus en route
   | { type: 'SPLIT_BEGIN' }
   | { type: 'SPLIT_DISMISS'; assetIds: string[] } // « Ignorer » : mémorisé dans le fichier
   | { type: 'SPLIT_ROLLBACK'; fileKey: string } // la séparation a échoué côté serveur : on remet l'ancien id

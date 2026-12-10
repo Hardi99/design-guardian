@@ -116,10 +116,11 @@ function App() {
             })).then(() => {
               send({ type: 'RENDER_DONE', versionId: msg.versionId, key: msg.key });
               window.dispatchEvent(new CustomEvent(RENDER_EVENT, { detail: msg.versionId })); // le diff ouvert se met à jour
-            }, () => { /* reste en attente */ });
+            }, () => send({ type: 'RENDER_FAILED', versionId: msg.versionId, key: msg.key }));
           }
           break;
         }
+        case 'RENDERING': appStore.getState().setRendering(msg.versionIds); break;
         case 'PRESENCE':
           setSplitOffer(msg.offer ? { here: msg.here, elsewhere: msg.elsewhere } : null);
           break;

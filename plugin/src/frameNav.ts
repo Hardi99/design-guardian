@@ -81,11 +81,18 @@ export function deleteConfirmText(versions: readonly Link[], v: Link): string {
   return `Supprimer l’itération #${v.version_number} ? Sa comparaison, son résumé et sa copie d’historique seront effacés.${after} Ton design dans Figma ne change pas.`;
 }
 
-/** L'image du diff peut-elle encore arriver ? (chargement en cours, ou capture récente dont le
- *  rendu se fabrique). Sinon elle manque vraiment. */
-export const RENDER_GRACE_MS = 2 * 60_000;
-export function renderWaiting(heavyDone: boolean, createdAt: string, now: number): boolean {
-  return !heavyDone || now - Date.parse(createdAt) < RENDER_GRACE_MS;
+/** L'image du diff peut-elle encore arriver ? Chargement en cours, ou rendu de cette version en
+ *  route dans Figma (`rendering`, tenu par le main thread). Sinon elle manque vraiment. */
+export function renderWaiting(heavyDone: boolean, rendering: readonly string[], versionId: string): boolean {
+  return !heavyDone || rendering.includes(versionId);
+}
+
+/** État de l'accueil. `null` = pas encore de réponse ; une erreur sans données n'est jamais un
+ *  « premier lancement » ; des données restent affichées si le rafraîchissement échoue. */
+export function homeState(versions: readonly Version[] | null, err: string | null): 'loading' | 'error' | 'empty' | 'ready' {
+  if (versions?.length) return 'ready';
+  if (err) return 'error';
+  return versions ? 'empty' : 'loading';
 }
 
 /** Interrupteur « Validée » : validée ↔ non validée (l'ancien statut « Review » compte comme non validé). */

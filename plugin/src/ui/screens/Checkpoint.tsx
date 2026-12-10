@@ -22,7 +22,6 @@ export function CheckpointScreen() {
   const renderKind   = useAppStore(s => s.renderKind);
   const setScreen    = useAppStore(s => s.setScreen);
 
-  const [loading,    setLoading]    = useState(false);
   const [saved,      setSaved]      = useState<{ summary: string | null; changes: number; versionId: string; version: Version } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [unchanged,  setUnchanged]  = useState<number | null>(null); // rien n'a changé depuis l'itération N
@@ -33,7 +32,7 @@ export function CheckpointScreen() {
   const [regenerating, setRegenerating] = useState(false);
 
   const save = useCallback(async () => {
-    setLoading(true); setErr(null);
+    setErr(null);
     try {
       // Le rendu (image) ne voyage PLUS dans ce POST : il est poussé juste après, hors du
       // chemin critique, pour que « Itération capturée » s'affiche sans attendre son upload.
@@ -71,7 +70,6 @@ export function CheckpointScreen() {
         }).catch(() => { /* best-effort */ });
       }
     } catch (e) { setErr(messageOf(e)); }
-    finally { setLoading(false); }
   }, [apiKey, asset.id, branch, snapshot, author, renderSvgB64, renderKind]);
 
   // Capture en un clic : le bouton de l'accueil enregistre directement (plus d'écran intermédiaire).
@@ -179,7 +177,7 @@ export function CheckpointScreen() {
 
   // Feedback franc pendant la capture : un écran plein plutôt qu'un simple libellé de bouton,
   // pour que le clic ait un effet visible immédiat (la latence perçue chutait sans ça).
-  if (loading || !err) return (
+  if (!err) return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text items-center justify-center gap-3">
       <Spinner />
       <p class="text-[13px] font-medium">Capture en cours…</p>

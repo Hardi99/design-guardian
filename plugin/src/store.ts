@@ -43,6 +43,7 @@ interface AppData {
   timeline:     Version[]   // versions de la page (ancien→récent) : historique d'une frame, avec ses repères
   splitOffer:   { here: string[]; elsewhere: string[] } | null // projet partagé avec d'autres fichiers (cf. fileSplit.ts)
   framesList:   FramesList | null // dernière liste des frames de la page reçue de Figma ; null = pas encore reçue
+  rendering:    string[]    // versions dont un rendu est en route dans Figma (cf. main.ts) : l'aperçu pulse
 }
 
 export type FramesList = Omit<Extract<MainToUI, { type: 'FRAMES_LIST' }>, 'type'>
@@ -62,6 +63,7 @@ export interface AppState extends AppData {
   setSiblings:    (v: Version[])                          => void
   setSplitOffer:  (o: AppData['splitOffer'])              => void
   setFramesList:  (l: FramesList)                         => void
+  setRendering:   (ids: string[])                         => void
   setFrame:       (f: AppData['frame'])                   => void
   setFilter:      (f: AppData['filter'])                  => void
   setTab:         (t: AppData['tab'])                     => void
@@ -91,6 +93,7 @@ export const INITIAL_STATE: AppData = {
   timeline:     [],
   splitOffer:   null,
   framesList:   null,
+  rendering:    [],
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -117,6 +120,7 @@ export const appStore = createStore<AppState>()((set) => ({
   setSiblings:    (siblings)               => set({ siblings }),
   setSplitOffer:  (splitOffer)             => set({ splitOffer }),
   setFramesList:  (framesList)             => set({ framesList }),
+  setRendering:   (rendering)              => set({ rendering }),
   setFrame:       (frame)                  => set({ frame }),
   setFilter:      (filter)                 => set({ filter }),
   setTab:         (tab)                    => set({ tab }),

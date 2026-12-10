@@ -176,6 +176,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       // Notés AVANT de rendre : un plugin fermé ou un Figma qui plante en route ne les perd plus.
       const items = msg.frames.map(f => ({ versionId: msg.versionId, key: f.key, id: f.id, hash: msg.fromCopies ? undefined : captureHashes.get(f.key) }));
       await updatePending(l => addPending(l, items, Date.now()));
+      markRendering(items, true); // l'aperçu pulse dès maintenant, pas seulement une fois les copies marquées
       await storing; // copies de la version marquées (cf. STORE_HISTORY_CLONE)
       await renderPending(items.map(i => ({ ...i, at: Date.now() })));
       break;
@@ -198,8 +199,10 @@ figma.ui.onmessage = async (raw: unknown) => {
       break;
     }
     case 'RENDER_DONE': // l'UI a bien envoyé ce rendu au serveur
+      markRendering([msg], false);
       await updatePending(l => removePending(l, msg.versionId, msg.key));
       break;
+    case 'RENDER_FAILED': markRendering([msg], false); break; // reste dans la liste d'attente : relancé à la prochaine ouverture
     case 'PERSIST_VERSION_CACHE':
       await figma.clientStorage.setAsync('dg_vcache_' + msg.assetId, { versions: msg.versions, branches: msg.branches });
       break;
@@ -652,8 +655,17 @@ function updatePending(fn: (list: PendingRender[]) => PendingRender[]): Promise<
 // Rend chaque frame depuis la copie d'historique de sa version (état exact), sinon depuis la
 // frame actuelle si elle n'a pas bougé. Rien d'honnête à rendre → retiré de la liste.
 // Export raté → laissé dans la liste, relancé à la prochaine ouverture.
+// Rendus en route DANS CETTE SESSION (« versionId|key ») : l'aperçu de Comparer pulse tant qu'il y en
+// a un pour sa version, puis dit franchement « Rendu indisponible » (plus d'horloge de 2 min).
+const rendering = new Set<string>();
+function markRendering(items: ReadonlyArray<{ versionId: string; key: string }>, on: boolean): void {
+  for (const i of items) rendering[on ? 'add' : 'delete'](i.versionId + '|' + i.key);
+  send({ type: 'RENDERING', versionIds: [...new Set([...rendering].map(k => k.slice(0, k.indexOf('|'))))] });
+}
+
 async function renderPending(list: PendingRender[]): Promise<void> {
   if (list.length === 0) return;
+  markRendering(list, true);
   const hist = await historyPage(false);
   const copies = hist ? readHistoryFrames(hist) : [];
   for (const p of list) {
@@ -662,10 +674,11 @@ async function renderPending(list: PendingRender[]): Promise<void> {
     const liveNode = live && live.type !== 'DOCUMENT' && live.type !== 'PAGE' ? live as SceneNode : null;
     const src = renderSource(p, copyId, liveNode ? hashSnapshot(extractSnapshot(liveNode)) : undefined);
     const node = src.kind === 'copy' ? hist?.children.find(c => c.id === src.nodeId) : src.kind === 'live' ? liveNode : undefined;
-    if (!node) { await updatePending(l => removePending(l, p.versionId, p.key)); continue; }
+    if (!node) { markRendering([p], false); await updatePending(l => removePending(l, p.versionId, p.key)); continue; }
     const r = await exportRender(node);
     const fills = 'fills' in node && Array.isArray(node.fills) ? node.fills as readonly Paint[] : [];
     if (r) send({ type: 'FRAME_RENDERED', versionId: p.versionId, key: p.key, b64: r.b64, kind: r.kind, bg: frameBackground(fills) ?? undefined });
+    else markRendering([p], false); // export échoué : reste en attente pour la prochaine ouverture
   }
 }
 
