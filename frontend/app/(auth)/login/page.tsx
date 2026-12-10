@@ -153,6 +153,8 @@ export default function LoginPage() {
             <Link href="/privacy" className="hover:text-foreground">Confidentialité</Link>
             {' · '}
             <Link href="/terms" className="hover:text-foreground">CGU</Link>
+            {' · '}
+            <Link href="/mentions-legales" className="hover:text-foreground">Mentions légales</Link>
           </p>
         </div>
       </div>
