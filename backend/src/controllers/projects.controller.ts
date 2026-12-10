@@ -10,6 +10,7 @@ import { planSplit } from '../services/split.service.js';
 import type { ProjectResponse, ProjectsListResponse, AutoInitResponse, ErrorResponse } from '../types/api.js';
 import type { Asset } from '../types/database.js';
 import type { AppEnv } from '../types/hono.js';
+import { dbError } from '../lib/db-error.js';
 
 const projectsRouter = new Hono<AppEnv>();
 
@@ -61,7 +62,7 @@ projectsRouter.post('/auto-init', zValidator('json', autoInitSchema), async (c) 
     .select('id, name, plan, api_key')
     .single();
 
-  if (error || !created) return c.json<ErrorResponse>({ error: 'Failed to create project', details: error?.message }, 500);
+  if (error || !created) return dbError(c, 'Failed to create project', error);
   return c.json<AutoInitResponse>({
     api_key: created.api_key,
     project: { id: created.id, name: created.name, plan: created.plan },
@@ -84,12 +85,12 @@ projectsRouter.post('/split', pluginMiddleware, zValidator('json', splitSchema),
 
   const { data: created, error } = await db
     .from('projects').insert({ figma_file_key, name: figma_file_name }).select('id, name, plan, api_key').single();
-  if (error || !created) return c.json<ErrorResponse>({ error: 'Failed to create project', details: error?.message }, 500);
+  if (error || !created) return dbError(c, 'Failed to create project', error);
 
   if (plan.move.length > 0) {
     const { error: mvErr } = await db
       .from('assets').update({ project_id: created.id }).in('id', plan.move).eq('project_id', projectId);
-    if (mvErr) return c.json<ErrorResponse>({ error: 'Failed to move assets', details: mvErr.message }, 500);
+    if (mvErr) return dbError(c, 'Failed to move assets', mvErr);
   }
 
   return c.json<AutoInitResponse>({
@@ -106,7 +107,7 @@ projectsRouter.get('/', authMiddleware, async (c) => {
     .eq('owner_id', c.get('userId'))
     .order('created_at', { ascending: false });
 
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to fetch projects', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to fetch projects', error);
   return c.json<ProjectsListResponse>({ projects: data });
 });
 
@@ -131,7 +132,7 @@ projectsRouter.post('/', authMiddleware, zValidator('json', createProjectSchema)
     .select()
     .single();
 
-  if (error || !data) return c.json<ErrorResponse>({ error: 'Failed to create project', details: error?.message }, 500);
+  if (error || !data) return dbError(c, 'Failed to create project', error);
   return c.json<ProjectResponse>({ project: data }, 201);
 });
 
@@ -142,7 +143,7 @@ projectsRouter.delete('/:id', authMiddleware, async (c) => {
     .eq('id', c.req.param('id'))
     .eq('owner_id', c.get('userId'));
 
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to delete project', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to delete project', error);
   return c.json<{ message: string }>({ message: 'Project deleted' });
 });
 

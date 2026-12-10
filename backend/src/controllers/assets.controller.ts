@@ -8,6 +8,7 @@ import type { ProjectEnv } from '../types/hono.js';
 import { latestPerAsset, type VersionIdentityRow } from '../services/split.service.js';
 import { downloadSnapshot } from '../services/versioning.service.js';
 import { listAll } from '../services/purge.service.js';
+import { dbError } from '../lib/db-error.js';
 
 const assetsRouter = new Hono<ProjectEnv>();
 
@@ -42,7 +43,7 @@ assetsRouter.get('/', pluginMiddleware, async (c) => {
     .eq('project_id', c.get('projectId'))
     .order('created_at', { ascending: false });
 
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to fetch assets', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to fetch assets', error);
   return c.json<AssetsListResponse>({ assets: data });
 });
 
@@ -52,13 +53,13 @@ assetsRouter.get('/', pluginMiddleware, async (c) => {
 assetsRouter.get('/identities', pluginMiddleware, async (c) => {
   const db = getSupabaseClient();
   const { data: assets, error } = await db.from('assets').select('id').eq('project_id', c.get('projectId'));
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to fetch assets', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to fetch assets', error);
   const ids = (assets ?? []).map(a => a.id as string);
   if (ids.length === 0) return c.json({ identities: [] });
 
   const { data: rows, error: vErr } = await db
     .from('versions').select('asset_id, figma_node_id, storage_path, created_at').in('asset_id', ids);
-  if (vErr) return c.json<ErrorResponse>({ error: 'Failed to fetch versions', details: vErr.message }, 500);
+  if (vErr) return dbError(c, 'Failed to fetch versions', vErr);
 
   const storage = getSupabaseStorage();
   const identities = await Promise.all([...latestPerAsset((rows ?? []) as VersionIdentityRow[]).values()].map(async v => ({
@@ -89,7 +90,7 @@ assetsRouter.post('/', pluginMiddleware, zValidator('json', createAssetSchema), 
     .select()
     .single();
 
-  if (error || !data) return c.json<ErrorResponse>({ error: 'Failed to create asset', details: error?.message }, 500);
+  if (error || !data) return dbError(c, 'Failed to create asset', error);
   return c.json<AssetResponse>({ asset: data }, 201);
 });
 
@@ -111,7 +112,7 @@ assetsRouter.delete('/:id', pluginMiddleware, async (c) => {
   const { error } = await supabase
     .from('assets').delete().eq('id', assetId).eq('project_id', projectId);
 
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to delete asset', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to delete asset', error);
   return c.json<{ message: string }>({ message: 'Asset deleted' });
 });
 

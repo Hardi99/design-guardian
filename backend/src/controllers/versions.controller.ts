@@ -16,6 +16,7 @@ import { derivedMoveIds, rankDelta } from '../services/significance.service.js';
 import { formatNodeChanges, type ReadableChange } from '../services/change-format.service.js';
 import { buildTreeMaps } from '../services/tree.service.js';
 import { loadOwnedVersion } from '../services/ownership.service.js';
+import { dbError } from '../lib/db-error.js';
 
 const versionsRouter = new Hono<ProjectEnv>();
 
@@ -42,7 +43,7 @@ versionsRouter.get('/tree', pluginMiddleware, async (c) => {
     .eq('asset_id', asset_id)
     .order('created_at', { ascending: true });
 
-  if (error) return c.json<ErrorResponse>({ error: 'Failed to fetch versions', details: error.message }, 500);
+  if (error) return dbError(c, 'Failed to fetch versions', error);
 
   const versions = (data ?? []) as unknown as Version[];
   const branches = [...new Set(versions.map(v => v.branch_name))].sort();
@@ -333,7 +334,7 @@ versionsRouter.put('/versions/:id/status', pluginMiddleware, zValidator('json', 
   const { data, error } = await getSupabaseClient()
     .from('versions').update(update).eq('id', id).select().single();
 
-  if (error || !data) return c.json<ErrorResponse>({ error: 'Version not found', details: error?.message }, 404);
+  if (error || !data) return dbError(c, 'Version not found', error, 404);
   return c.json<ApproveVersionResponse>({ version: data });
 });
 
