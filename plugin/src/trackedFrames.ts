@@ -38,6 +38,7 @@ export interface FrameEntry {
   name: string;
   type: string;
   tracked: boolean;
+  section?: { id: string; name: string }; // section qui la contient (la plus proche) ; absente = sur la page
   nodes: number; // 0 pour une frame non suivie — elle n'est pas traversée
   untracked?: Untracked; // suivie autrefois, retirée par… (absent si jamais suivie ou suivie)
 }
@@ -82,11 +83,24 @@ export function countNodes(n: TrackableNode): number {
  */
 export function listFrames(children: readonly TrackableNode[]): FrameEntry[] {
   // Ordre du panneau Calques : page.children va du dessous vers le dessus, Figma affiche le dessus en premier.
-  return [...children].reverse().map(n => {
-    const tracked = isTracked(n);
-    const untracked = tracked ? undefined : readUntracked(n);
-    return { id: n.id, key: frameKey(n), name: n.name, type: n.type, tracked, nodes: tracked ? countNodes(n) : 0, ...(untracked ? { untracked } : {}) };
-  });
+  // Une section n'est pas listée : ses frames le sont, chacune avec sa section.
+  const out: FrameEntry[] = [];
+  const walk = (nodes: readonly TrackableNode[], section?: FrameEntry['section']): void => {
+    for (const n of [...nodes].reverse()) {
+      if (n.type === 'SECTION') { walk(n.children ?? [], { id: n.id, name: n.name }); continue; }
+      const tracked = isTracked(n);
+      const untracked = tracked ? undefined : readUntracked(n);
+      out.push({ id: n.id, key: frameKey(n), name: n.name, type: n.type, tracked, ...(section ? { section } : {}), nodes: tracked ? countNodes(n) : 0, ...(untracked ? { untracked } : {}) });
+    }
+  };
+  walk(children);
+  return out;
+}
+
+/** Éléments suivables d'une page, dans l'ordre de la page : ses enfants, une section étant
+ *  remplacée par son contenu (sections imbriquées comprises). Une section n'est jamais suivie. */
+export function pageFrames<N extends { type: string; readonly children?: readonly N[] }>(children: readonly N[]): N[] {
+  return children.flatMap(n => (n.type === 'SECTION' ? pageFrames(n.children ?? []) : [n]));
 }
 
 // Lecture seule : lister ne stampe rien (le dg_id est posé à la capture). Le dg_id n'est la
@@ -102,7 +116,7 @@ export function frameKey(n: TrackableNode): string {
 export function locateFrame<P extends TrackableNode>(pages: readonly P[], key: string): { page: P; node: TrackableNode } | null {
   for (const page of pages) {
     if (page.name.startsWith('dg/')) continue;
-    const node = page.children?.find(c => frameKey(c) === key);
+    const node = pageFrames(page.children ?? []).find(c => frameKey(c) === key);
     if (node) return { page, node };
   }
   return null;
@@ -136,12 +150,14 @@ export function assignFloating(candidates: readonly Box[], hosts: readonly Box[]
   return out;
 }
 
-/** Frames de premier niveau (enfants directs de la page) des calques sélectionnés, sans doublon. */
-export function topFrames<N extends { id: string; parent: N | null }>(selection: readonly N[], pageId: string): N[] {
+/** Frames suivables (enfants de la page ou d'une section) des calques sélectionnés, sans doublon.
+ *  Une section sélectionnée elle-même ne donne rien : elle n'est jamais suivie. */
+export function topFrames<N extends { id: string; type?: string; parent: N | null }>(selection: readonly N[], pageId: string): N[] {
   const out = new Map<string, N>();
+  const isRoot = (p: N): boolean => p.id === pageId || p.type === 'SECTION';
   for (let n of selection) {
-    while (n.parent && n.parent.id !== pageId) n = n.parent;
-    if (n.parent) out.set(n.id, n);
+    while (n.parent && !isRoot(n.parent)) n = n.parent;
+    if (n.parent && n.type !== 'SECTION') out.set(n.id, n);
   }
   return [...out.values()];
 }
