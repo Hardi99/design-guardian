@@ -34,11 +34,6 @@ export function defaultHomeTab(versions: readonly Version[]): 'frames' | 'versio
   return hasFrameNav(versions) ? 'frames' : 'versions';
 }
 
-/** Libellé accessible de la carte « Dernier checkpoint » : le résumé IA est ce que le produit vend. */
-export function summaryCardLabel(v: Pick<Version, 'version_number' | 'ai_summary'>): string {
-  return `Dernière itération, #${v.version_number}${v.ai_summary ? ` — ${v.ai_summary}` : ''}`;
-}
-
 /** Frames touchées à une version (nouvelles ou modifiées) : entrées du diff « toutes versions ». */
 export function touchedFrames(frames: readonly FrameSummary[] | null | undefined): FrameSummary[] {
   return (frames ?? []).filter(f => f.status !== 'unchanged');

@@ -167,7 +167,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text">
       <Header title={<PageSelect pages={pages} />}
-        right={<><PlanBadge plan={plan} onUpgrade={onUpgrade} /><HomeMenu /></>} />
+        right={<><PlanBadge plan={plan} /><HomeMenu onUpgrade={onUpgrade} /></>} />
 
       {since
         ? <SinceVisitCard since={since} apiKey={apiKey} onOpen={() => openDiff(since.to, null)} />

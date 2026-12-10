@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'preact/hooks';
 import type { SinceVisit } from '../../frameNav.js';
 import { api } from '../api.js';
-import { IconSparkle, IconChevron } from './icons.js';
+import { IconChevron } from './icons.js';
+import { FoldCard } from './FoldCard.js';
 
 // Un résumé par paire de versions et par session : revenir sur l'accueil ne rappelle pas l'IA.
 const summaries = new Map<string, string | null>();
@@ -22,17 +23,10 @@ export function SinceVisitCard({ since, apiKey, onOpen }: { since: SinceVisit; a
   }, [pair, apiKey]);
 
   const rest = since.frames.length - SHOWN;
+  const text = summary === undefined ? 'Résumé en cours…' : summary ?? 'Résumé indisponible.';
   return (
-    <button onClick={onOpen}
-      class="group mx-3 mt-3 p-3.5 text-left rounded-dg bg-dg-accent-soft border border-dg-accent-line hover:border-dg-accent transition-colors flex-shrink-0"
-      aria-label={`Depuis ta dernière visite : ${since.count} nouvelles itérations${summary ? ` — ${summary}` : ''}`}>
-      <p class="flex items-center gap-1.5 text-[11px] font-semibold text-dg-accent-text">
-        <IconSparkle /> Depuis ta dernière visite
-        <span class="ml-auto text-dg-text-2 font-normal">#{since.from.version_number} → #{since.to.version_number}</span>
-      </p>
-      <p class="text-[13px] leading-snug mt-1.5 line-clamp-3">
-        {summary === undefined ? 'Résumé en cours…' : summary ?? 'Résumé indisponible.'}
-      </p>
+    <FoldCard title="Depuis ta dernière visite" meta={`#${since.from.version_number} → #${since.to.version_number}`} line={text}>
+      <p class="text-[13px] leading-snug">{text}</p>
       {since.frames.length > 0 && (
         <ul class="mt-2 text-[11px] text-dg-text-2 space-y-0.5">
           {since.frames.slice(0, SHOWN).map(f => (
@@ -41,10 +35,10 @@ export function SinceVisitCard({ since, apiKey, onOpen }: { since: SinceVisit; a
           {rest > 0 && <li>+ {rest} autre{rest > 1 ? 's' : ''}</li>}
         </ul>
       )}
-      <p class="flex items-center gap-1 text-[11px] text-dg-text-2 mt-2">
+      <button onClick={onOpen} class="group flex items-center gap-1 text-[11px] text-dg-text-2 hover:text-dg-text mt-2">
         Voir la dernière itération
         <span class="transition-transform group-hover:translate-x-0.5"><IconChevron /></span>
-      </p>
-    </button>
+      </button>
+    </FoldCard>
   );
 }

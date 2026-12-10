@@ -30,12 +30,13 @@ function SplitOffer() {
   );
 }
 
-export function HomeMenu() {
+export function HomeMenu({ onUpgrade }: { onUpgrade: () => void }) {
   // Seuls les historiques de la page courante : en ouvrir un autre bloquerait la capture.
   const assets     = useAppStore(s => s.assets).filter(a => a.page_id === session.pageId);
   const asset      = useAppStore(s => s.asset);
   const setAsset   = useAppStore(s => s.setAsset);
   const splitOffer = useAppStore(s => s.splitOffer);
+  const plan       = useAppStore(s => s.plan);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   // Fermeture à Échap et au clic en dehors (comportement attendu d'un menu).
@@ -68,6 +69,11 @@ export function HomeMenu() {
             </label>
           )}
           {splitOffer && <SplitOffer />}
+          {plan === 'free' && (
+            <button class="text-left text-[12px] text-dg-text-2 hover:text-dg-text" onClick={() => { setOpen(false); onUpgrade(); }}>
+              Plans et tarifs
+            </button>
+          )}
         </div>
       )}
     </div>
