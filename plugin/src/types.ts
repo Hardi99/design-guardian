@@ -99,8 +99,6 @@ export type MainToUI =
   | { type: 'SELECTION'; keys: string[] } // frames sélectionnées dans Figma (clés)
   | { type: 'RENDERING'; versionIds: string[] } // versions dont un rendu est en route (cette session)
   | { type: 'INIT_ERROR'; message: string } // démarrage impossible (ex. fichier en lecture seule sans identifiant)
-  | { type: 'BRANCH_CREATED'; branchName: string }
-  | { type: 'BRANCH_SWITCHED'; branchName: string }
   | { type: 'RESTORE_COMPLETE'; applied: number; skipped: number; mode?: 'clone' | 'reapply' | 'frames'; exact?: number; partial?: number; missing?: number }
   | { type: 'ERROR'; message: string }
   | { type: 'LINK_TOKEN'; token: string | null }
@@ -133,8 +131,6 @@ export type UIToMain =
   | { type: 'SPLIT_ROLLBACK'; fileKey: string } // la séparation a échoué côté serveur : on remet l'ancien id
   | { type: 'OPEN_EXTERNAL'; url: string }
   | { type: 'RESIZE'; width: number; height: number }
-  | { type: 'CREATE_BRANCH'; branchName: string }
-  | { type: 'SWITCH_BRANCH'; branchName: string }
   | { type: 'STORE_HISTORY_CLONE'; nodeId: string; versionId: string; versionNumber: number }
   | { type: 'DISCARD_HISTORY_COPIES' }
   | { type: 'PROTECT_HISTORY'; versionId: string; gold: boolean } // Gold : copies jamais supprimées
