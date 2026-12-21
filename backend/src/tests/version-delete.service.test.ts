@@ -22,7 +22,7 @@ describe('analyzeSnapshot', () => {
   it('sans version précédente : frames « initial » et texte de première version', () => {
     const a = analyzeSnapshot(null, page(frame('1:1', 'A')));
     expect(a.analysisJson?.frames?.map(f => f.status)).toEqual(['initial']);
-    expect(a.aiSummary).toContain('Première itération');
+    expect(a.aiSummary).toBe('Itération #1 · 1 frame suivie');
     expect(a.needsAi).toBeNull();
   });
 
@@ -147,7 +147,7 @@ describe('deleteVersion', () => {
     await deleteVersion(s.db as never, s.storage as never, v1);
     expect(s.updates[0].row.parent_id).toBeNull();
     expect((s.updates[0].row.analysis_json as { frames: Array<{ status: string }> }).frames[0].status).toBe('initial');
-    expect(s.updates[0].row.ai_summary).toContain('Première itération');
+    expect(s.updates[0].row.ai_summary).toMatch(/^Itération #2 · /); // garde son numéro
   });
 
   it('dernière version (Annuler) : aucune autre version touchée', async () => {

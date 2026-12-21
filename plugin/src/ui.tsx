@@ -96,6 +96,7 @@ function App() {
           break;
         }
         case 'PAGE_CHANGED': {
+          appStore.getState().setNewFrames(null); // la question portait sur l'autre page
           session.pageId = msg.pageId;
           session.pageName = msg.pageName;
           // Sur l'accueil, on bascule tout de suite ; ailleurs (diff, capture en cours), au retour
@@ -146,6 +147,7 @@ function App() {
         }
         case 'AUTHOR_INFO':    setAuthor(msg.author); break;
         case 'SNAPSHOT_READY': setSnapshot(msg.snapshot, msg.render_svg_b64, msg.render_kind, msg.restoredFrom); setScreen('checkpoint'); break;
+        case 'NEW_FRAMES': appStore.getState().setNewFrames(msg.frames); break;
         case 'ERROR': break; // déjà notifié par Figma (fail) ; l'écran Comparer débloque Restaurer
         case 'FRAMES_LIST': appStore.getState().setFramesList({ frames: msg.frames, pageName: msg.pageName, capturable: msg.capturable, pages: msg.pages ?? [] }); break;
         case 'LINK_TOKEN': {

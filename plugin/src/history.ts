@@ -13,27 +13,27 @@ const isFirst = (v: Version) => v.parent_id === null;
 const part = (xs: Array<{ name: string }>, one: string, many: string, rest: string) =>
   xs.length ? `${xs.length > 1 ? many : one} ${rest} : ${xs.map(x => x.name).join(', ')}` : '';
 
-/** Itération : 1re capture, design modifié, ou version ancienne sans analyse (dans le doute, on montre). */
+// Entrée d'une frame dans le suivi (statut `initial`) : sa 1re capture, avec la page ou plus tard.
+const entered = (v: Version) => (v.frames ?? []).some(x => x.status === 'initial');
+
+/** Itération : 1re capture (de la page ou d'une frame), design modifié, ou version ancienne sans analyse (dans le doute, on montre). */
 export function isIteration(v: Version): boolean {
-  return isFirst(v) || v.total_changes == null || v.total_changes > 0;
+  return isFirst(v) || entered(v) || v.total_changes == null || v.total_changes > 0;
 }
 
-/** Frames touchées par une itération (toutes à la 1re), restreintes au filtre. */
+/** Frames touchées par une itération (toutes à la 1re ; sinon modifiées ou entrées dans le suivi), restreintes au filtre. */
 function touched(v: Version, f: FrameFilter | null): FrameSummary[] {
-  const fs = (v.frames ?? []).filter(x => (isFirst(v) ? true : x.status === 'modified'));
+  const fs = (v.frames ?? []).filter(x => (isFirst(v) ? true : x.status === 'modified' || x.status === 'initial'));
   return f ? fs.filter(x => x.key === f.key) : fs;
 }
 
 function markers(v: Version, f: FrameFilter | null): HistoryEntry[] {
   if (isFirst(v)) return [];
-  const inF = (v.frames ?? []).filter(x => x.status === 'initial' && (!f || x.key === f.key));
   // Par clé (survit au couper-coller) ; par id pour les repères enregistrés avant la clé.
   const outF = (v.scope_out ?? []).filter(x => !f || (x.key ? x.key === f.key : x.id === f.id));
-  // Une seule ligne par capture. Ne plus suivre est un réglage (noté sur la frame) : jamais un repère.
-  const text = [
-    part(inF, 'Ajoutée', 'Ajoutées', 'au suivi'),
-    part(outF.filter(x => x.deleted), 'Supprimée', 'Supprimées', 'de la page'),
-  ].filter(Boolean).join(' · ');
+  // Seule la suppression de la page est un repère : l'entrée dans le suivi est une itération (la 1re de la frame),
+  // et ne plus suivre est un réglage (noté sur la frame).
+  const text = part(outF.filter(x => x.deleted), 'Supprimée', 'Supprimées', 'de la page');
   return text ? [{ kind: 'marker', version: v, text }] : [];
 }
 

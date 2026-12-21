@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames, pageFrames, groupBySection,
+  isTracked, setTracked, countNodes, listFrames, estimateMs, assignFloating, locateFrame, topFrames, pageFrames, groupBySection, trackedFirst, newFrames, markSeen, SEEN_KEY,
   TRACKED_KEY, MS_PER_NODE, untrackedNote, type TrackableNode,
 } from './trackedFrames.js';
 
@@ -245,4 +245,78 @@ describe('groupBySection — en-têtes de la liste', () => {
     ]);
   });
   it('liste vide → aucun groupe', () => expect(groupBySection([])).toEqual([]));
+});
+
+describe('trackedFirst — frames suivies en haut de la liste', () => {
+  const e = (key: string, section?: string) => ({ key, ...(section ? { section: { id: section, name: section } } : {}) });
+  const keys = (fs: Array<{ key: string }>) => fs.map(f => f.key);
+
+  it('suivies d\'abord, ordre des calques gardé dans chaque groupe', () => {
+    expect(keys(trackedFirst([e('a'), e('b'), e('c'), e('d')], new Set(['c', 'a'])))).toEqual(['a', 'c', 'b', 'd']);
+  });
+
+  it('une section reste un bloc : le tri se fait à l\'intérieur', () => {
+    const fs = [e('a'), e('s1', 'S'), e('s2', 'S'), e('b')];
+    expect(keys(trackedFirst(fs, new Set(['s2', 'b'])))).toEqual(['a', 's2', 's1', 'b']);
+  });
+
+  it('rien de suivi → ordre inchangé', () => {
+    expect(keys(trackedFirst([e('a'), e('b')], new Set()))).toEqual(['a', 'b']);
+  });
+});
+
+// Frame créée en cours de route : signalée à la capture, une seule fois (cf. Home, question avant capture).
+describe('newFrames / markSeen — nouvelles frames depuis la dernière capture', () => {
+  const page = () => {
+    const a = fake('a', 'A', [], { [TRACKED_KEY]: '1' });
+    const b = fake('b', 'B');
+    return { a, b };
+  };
+
+  it('page jamais capturée (aucun repère) → rien de nouveau : le choix se fait dans la liste', () => {
+    const { a, b } = page();
+    expect(newFrames([a, b])).toEqual([]);
+  });
+
+  it('après une capture, une frame créée ensuite est nouvelle ; les autres non', () => {
+    const { a, b } = page();
+    markSeen([a, b]);
+    const c = fake('c', 'Checkout');
+    expect(newFrames([a, b, c]).map(n => n.id)).toEqual(['c']);
+  });
+
+  it('une fois vue (capturée sans la suivre), elle n\'est plus redemandée', () => {
+    const { a, b } = page();
+    markSeen([a, b]);
+    const c = fake('c', 'Checkout');
+    markSeen([a, b, c]);
+    expect(newFrames([a, b, c])).toEqual([]);
+  });
+
+  it('Ctrl+D : la copie hérite du repère mais pas de l\'id → nouvelle', () => {
+    const { a, b } = page();
+    markSeen([a, b]);
+    const dup = fake('d', 'B copie', [], { [SEEN_KEY]: 'b' });
+    expect(newFrames([a, b, dup]).map(n => n.id)).toEqual(['d']);
+  });
+
+  it('retirée du suivi exprès, ou déjà suivie → jamais nouvelle ; un calque isolé non plus', () => {
+    const { a, b } = page();
+    markSeen([a, b]);
+    const retiree = fake('r', 'R', [], { dg_untracked: JSON.stringify({ by: 'Hardi', at: '2026-12-10T00:00:00Z' }) });
+    const suivie = fake('s', 'S', [], { [TRACKED_KEY]: '1' });
+    const rect = { ...fake('x', 'Rectangle 3'), type: 'RECTANGLE' };
+    expect(newFrames([a, b, retiree, suivie, rect])).toEqual([]);
+  });
+});
+
+describe('listFrames — marque « Nouvelle »', () => {
+  it('une frame apparue depuis la dernière capture est marquée ; dans une section aussi', () => {
+    const a = fake('a', 'A', [], { [TRACKED_KEY]: '1' });
+    markSeen([a]);
+    const c = fake('c', 'Checkout');
+    const s = { ...fake('s', 'Section', [fake('p', 'Paiement')]), type: 'SECTION' };
+    const fresh = listFrames([a, c, s]).filter(f => f.fresh).map(f => f.id);
+    expect(fresh.sort()).toEqual(['c', 'p']);
+  });
 });

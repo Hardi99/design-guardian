@@ -12,11 +12,17 @@ export interface FrameSummary {
   changes: number;
 }
 
-/** Versions où la frame est apparue (initial) ou a changé (modified), en ordre chronologique. */
+/** Versions où la frame est apparue (initial, avec la page ou plus tard) ou a changé (modified), en ordre chronologique. */
 export function frameHistory(versions: readonly Version[], key: string): Version[] {
   return versions
-    .filter(v => v.frames?.some(f => f.key === key && (f.status === 'modified' || (f.status === 'initial' && v.parent_id === null))))
+    .filter(v => v.frames?.some(f => f.key === key && (f.status === 'modified' || f.status === 'initial')))
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+/** 1re capture de la frame affichée (`key`), ou de la page si aucune frame : pas d'« avant » à comparer. */
+export function frameStart(v: Version, key: string | null): boolean {
+  if (v.parent_id === null) return true;
+  return key !== null && !!v.frames?.some(f => f.key === key && f.status === 'initial');
 }
 
 export function frameStats(versions: readonly Version[], key: string): { versions: number; lastAt: string | null } {
@@ -101,9 +107,9 @@ export function nextValidation(status: Version['status']): Version['status'] {
   return status === 'approved' ? 'draft' : 'approved';
 }
 
-/** Onglets de l'écran Comparer : frames modifiées (toutes à la 1re itération). */
+/** Frames affichables dans Comparer : modifiées ou entrées dans le suivi (toutes à la 1re itération). */
 export function diffTabs(frames: readonly FrameSummary[] | null | undefined, first: boolean): FrameSummary[] {
-  return (frames ?? []).filter(f => (first ? true : f.status === 'modified'));
+  return (frames ?? []).filter(f => (first ? true : f.status === 'modified' || f.status === 'initial'));
 }
 
 /** Onglet ouvert : la frame préférée (frame ou filtre d'où l'on vient) si l'itération la touche, sinon la 1re. */

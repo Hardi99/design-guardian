@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, captureAfterRestore, restoreTarget, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
+import { frameHistory, frameStart, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, captureAfterRestore, restoreTarget, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -20,9 +20,9 @@ describe('frameHistory', () => {
     expect(frameHistory(versions, 'B').map(x => x.id)).toEqual(['v1', 'v2']);
   });
 
-  it('une frame entrée dans le suivi plus tard n’y compte pas comme itération (c’est un repère)', () => {
+  it('une frame entrée dans le suivi plus tard : son entrée est le début de son historique', () => {
     const later = [...versions, { ...v('v4', '2026-09-04', [['C', 'initial'], ['A', 'modified']]), parent_id: 'v3' }];
-    expect(frameHistory(later, 'C')).toEqual([]);
+    expect(frameHistory(later, 'C').map(x => x.id)).toEqual(['v4']);
   });
 
   it('frame inconnue → historique vide', () => {
@@ -156,8 +156,8 @@ describe('nextValidation', () => {
 describe('diffTabs / initialTab', () => {
   const fs = (xs: Array<[string, 'initial' | 'modified' | 'unchanged']>) =>
     xs.map(([key, status]) => ({ key, id: key, name: key, frame: { w: 1, h: 1 }, status, changes: status === 'modified' ? 1 : 0 }));
-  it('onglets : frames modifiées ; à la 1re itération, toutes', () => {
-    expect(diffTabs(fs([['A', 'modified'], ['B', 'unchanged'], ['C', 'initial']]), false).map(f => f.key)).toEqual(['A']);
+  it('onglets : frames modifiées ou entrées dans le suivi ; à la 1re itération, toutes', () => {
+    expect(diffTabs(fs([['A', 'modified'], ['B', 'unchanged'], ['C', 'initial']]), false).map(f => f.key)).toEqual(['A', 'C']);
     expect(diffTabs(fs([['A', 'initial'], ['B', 'initial']]), true).map(f => f.key)).toEqual(['A', 'B']);
   });
   it('onglet ouvert : la frame préférée si touchée, sinon la 1re', () => {
@@ -192,4 +192,19 @@ describe('restoreTarget', () => {
   it('vue Après → l’itération ouverte', () => expect(restoreTarget(false, cur, prev)).toEqual(cur));
   it('vue Avant → l’itération précédente', () => expect(restoreTarget(true, cur, prev)).toEqual(prev));
   it('vue Avant sans précédente → rien à restaurer', () => expect(restoreTarget(true, cur, null)).toBeNull());
+});
+
+// Diff : la frame affichée vient d'entrer dans le suivi → pas d'« avant », écran de départ (comme une v1).
+describe('frameStart — 1re capture de la frame affichée', () => {
+  const v1 = v('v1', '2026-09-01', [['A', 'initial']]);
+  const v2 = { ...v('v2', '2026-09-02', [['A', 'unchanged'], ['C', 'initial']]), parent_id: 'v1' };
+  it('1re version de la page : oui', () => expect(frameStart(v1, 'A')).toBe(true));
+  it('frame ajoutée plus tard : oui pour elle, non pour les autres', () => {
+    expect(frameStart(v2, 'C')).toBe(true);
+    expect(frameStart(v2, 'A')).toBe(false);
+  });
+  it('sans frame (diff de page) : seulement la 1re version', () => {
+    expect(frameStart(v1, null)).toBe(true);
+    expect(frameStart(v2, null)).toBe(false);
+  });
 });

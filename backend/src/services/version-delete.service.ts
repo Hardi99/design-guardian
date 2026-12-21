@@ -13,7 +13,8 @@ type StorageApi = SupabaseClient['storage'];
 /** Diff d'une version contre sa précédente. `needsAi` = delta à faire résumer par l'IA (sinon texte calculé). */
 export interface Analysis { analysisJson: DeltaJSON | null; aiSummary: string | null; needsAi: DeltaJSON | null }
 
-export function analyzeSnapshot(prev: FigmaSnapshot | null, snap: FigmaSnapshot): Analysis {
+/** `versionNumber` : numéro de l'itération analysée (cité par le texte de la première). */
+export function analyzeSnapshot(prev: FigmaSnapshot | null, snap: FigmaSnapshot, versionNumber = 1): Analysis {
   if (!prev) {
     // 1re version d'une page : pas de diff, mais le résumé des frames (toutes « initial ») —
     // sans lui, l'historique d'une frame ne connaîtrait pas son point de départ.
@@ -22,7 +23,7 @@ export function analyzeSnapshot(prev: FigmaSnapshot | null, snap: FigmaSnapshot)
       modified: [], added: [], removed: [], totalChanges: 0,
       metadata: { v1CapturedAt: snap.capturedAt, v2CapturedAt: snap.capturedAt, epsilon: 0.01, processingTimeMs: 0 },
     };
-    return { analysisJson: enrichDeltaGeometry(base, snap, null), aiSummary: firstCheckpointNote(snap.root.children ?? []), needsAi: null };
+    return { analysisJson: enrichDeltaGeometry(base, snap, null), aiSummary: firstCheckpointNote(snap.root.children ?? [], versionNumber), needsAi: null };
   }
   const delta = netDelta(prev, snap);
   if (delta.totalChanges > 0) return { analysisJson: delta, aiSummary: null, needsAi: delta };
@@ -64,16 +65,16 @@ export interface RewiredChild { versionId: string; renderFrames: Array<{ key: st
  * en base ne laisse jamais une version sans son snapshot.
  */
 export async function deleteVersion(db: SupabaseClient, storage: StorageApi, v: DeletedVersion): Promise<{ children: RewiredChild[] }> {
-  const { data: kids } = await db.from('versions').select('id, storage_path').eq('parent_id', v.id);
+  const { data: kids } = await db.from('versions').select('id, storage_path, version_number').eq('parent_id', v.id);
   const parent = v.parent_id
     ? (await db.from('versions').select('storage_path').eq('id', v.parent_id).maybeSingle()).data as { storage_path: string | null } | null
     : null;
   const prevSnap = parent?.storage_path ? await downloadSnapshot(storage, parent.storage_path) : null;
 
   const children: RewiredChild[] = [];
-  for (const k of (kids ?? []) as Array<{ id: string; storage_path: string | null }>) {
+  for (const k of (kids ?? []) as Array<{ id: string; storage_path: string | null; version_number: number }>) {
     const snap = k.storage_path ? await downloadSnapshot(storage, k.storage_path) : null;
-    const a = snap ? analyzeSnapshot(prevSnap, snap) : { analysisJson: null, aiSummary: null, needsAi: null };
+    const a = snap ? analyzeSnapshot(prevSnap, snap, k.version_number) : { analysisJson: null, aiSummary: null, needsAi: null };
     const { error } = await db.from('versions')
       .update({ parent_id: v.parent_id, analysis_json: a.analysisJson, ai_summary: a.aiSummary }).eq('id', k.id);
     if (error) throw new Error(error.message);

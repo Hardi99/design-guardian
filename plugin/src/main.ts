@@ -5,6 +5,7 @@
 import type { UIToMain, NodeSnapshot, FigmaSnapshot } from './types';
 import type { Asset, Version } from './store.js';
 import { dropVersion } from './restoreClone.js';
+import { alignOnLive } from './restoreDiff.js';
 import { decideFileId, isValidFileId, generateFileId, FILE_ID_KEY } from './fileId.js';
 import { classifyPresence, shouldOfferSplit, parseDismissed, SPLIT_DISMISSED_KEY } from './fileSplit.js';
 import { collectComponents, type TreeLike } from './capture.js';
@@ -13,7 +14,7 @@ import { addPending, removePending, freshPending, PENDING_RENDER_MAX_AGE_MS } fr
 import { IDENTITY_KEY } from './identity.js';
 import { ensureNodeIdentity, readDgId, findByDgId, adoptMovedIdentities, type BranchNode, type IdentifiableNode } from './figmaIdentity.js';
 import { decodeBase64Utf8 } from './utils.js';
-import { listFrames, locateFrame, topFrames, pageFrames, frameKey, setTracked, isTracked, assignFloating, type TrackableNode, type Box } from './trackedFrames.js';
+import { listFrames, locateFrame, topFrames, pageFrames, frameKey, setTracked, isTracked, assignFloating, newFrames, markSeen, type TrackableNode, type Box } from './trackedFrames.js';
 import { send, fail, ensurePagesLoaded } from './main/bridge';
 import { extractSnapshot, setCapturedComponents } from './main/extract';
 import { applyFullSnapshot, flattenSnapshot, isOnCurrentPage } from './main/apply';
@@ -34,7 +35,28 @@ function sendSelection(): void {
 }
 figma.on('selectionchange', sendSelection);
 
+// Liste en direct : une frame créée, supprimée, renommée ou rangée sur la page s'y voit tout de suite.
+// `nodechange` de la page courante (pas `documentchange`, qui imposerait de charger toutes les pages).
+// Filtré aux frames de la page (un dessin dans une frame n'y touche pas) et regroupé (300 ms).
+let listed = new Set<string>(); // ids de la dernière liste envoyée
+let refresh: ReturnType<typeof setTimeout> | undefined;
+const atPageLevel = (n: BaseNode) => n.parent?.type === 'PAGE' || n.parent?.type === 'SECTION';
+function onPageChange(e: NodeChangeEvent): void {
+  const relevant = e.nodeChanges.some(c =>
+    c.type === 'CREATE' ? !c.node.removed && atPageLevel(c.node as BaseNode)
+    : c.type === 'DELETE' ? listed.has(c.id)
+    : (c.properties.includes('name') || c.properties.includes('parent')) && (listed.has(c.id) || (!c.node.removed && atPageLevel(c.node as BaseNode))));
+  if (!relevant) return;
+  clearTimeout(refresh);
+  refresh = setTimeout(sendFrames, 300);
+}
+let watched: PageNode = figma.currentPage;
+watched.on('nodechange', onPageChange);
+
 figma.on('currentpagechange', () => {
+  watched.off('nodechange', onPageChange);
+  watched = figma.currentPage;
+  watched.on('nodechange', onPageChange);
   send({ type: 'PAGE_CHANGED', pageId: figma.currentPage.id, pageName: figma.currentPage.name });
   sendFrames(); // l'accueil affiche les frames (et le sélecteur) de la nouvelle page
   sendSelection();
@@ -79,7 +101,7 @@ if (user) {
 figma.ui.onmessage = async (raw: unknown) => {
   const msg = raw as UIToMain;
   switch (msg.type) {
-    case 'REQUEST_SNAPSHOT':  await handleSnapshot(msg.restoredFrom); break;
+    case 'REQUEST_SNAPSHOT':  await handleSnapshot(msg.restoredFrom, msg.newFrames); break;
     case 'RETRY_INIT': {
       const key = figma.root.getPluginData(FILE_ID_KEY);
       if (isValidFileId(key)) {
@@ -245,9 +267,11 @@ function isCapturablePage(name: string): boolean {
 
 function sendFrames(): void {
   const page = figma.currentPage;
+  const frames = listFrames(page.children as unknown as readonly TrackableNode[]);
+  listed = new Set(frames.map(f => f.id));
   send({
     type: 'FRAMES_LIST',
-    frames: listFrames(page.children as unknown as readonly TrackableNode[]),
+    frames,
     pageName: page.name,
     capturable: isCapturablePage(page.name),
     // Liste des pages pour le sélecteur (noms seulement : aucun chargement de page requis).
@@ -284,7 +308,8 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
     try {
       const currMap = new Map<string, NodeSnapshot>();
       flattenSnapshot(extractSnapshot(root), currMap);
-      const result = await applyFullSnapshot(root, snapshot.root, currMap, true);
+      const live = currMap.get(root.id);
+      const result = await applyFullSnapshot(root, live ? alignOnLive(snapshot.root, live.x, live.y) : snapshot.root, currMap, true);
       figma.commitUndo();
       send({ type: 'RESTORE_COMPLETE', applied: result.applied, skipped: result.skipped, mode: 'reapply' });
     } catch (e) {
@@ -333,7 +358,7 @@ async function handleRestoreToFigma(versionId: string | undefined, snapshot: Fig
 }
 
 let storing: Promise<void> = Promise.resolve();      // marquage des copies de la dernière sauvegarde
-async function handleSnapshot(restoredFrom?: number): Promise<void> {
+async function handleSnapshot(restoredFrom?: number, decision?: 'track' | 'skip'): Promise<void> {
   const page = figma.currentPage;
 
   if (!isCapturablePage(page.name)) {
@@ -342,6 +367,16 @@ async function handleSnapshot(restoredFrom?: number): Promise<void> {
   }
 
   const units = pageFrames(page.children); // une section n'est jamais suivie : ses frames le sont
+  // Frames créées depuis la dernière capture : on demande avant de capturer (pas après une restauration).
+  const fresh = newFrames(units as unknown as TrackableNode[]);
+  if (fresh.length > 0 && !restoredFrom && !decision) {
+    send({ type: 'NEW_FRAMES', frames: fresh.map(n => ({ id: n.id, name: n.name })) });
+    return;
+  }
+  if (decision === 'track') for (const n of fresh) setTracked(n, true);
+  // Vues à cette capture : plus jamais redemandées (sauf une nouvelle frame restée sans réponse).
+  markSeen((units as unknown as TrackableNode[]).filter(n => decision || !fresh.includes(n)));
+  if (fresh.length > 0) sendFrames(); // la marque « Nouvelle » disparaît, les frames suivies sont cochées
   const tracked = units.filter(c => isTracked(c as unknown as TrackableNode));
   if (tracked.length === 0) {
     fail('Aucune frame suivie. Clique sur « Suivre » à côté des frames à protéger, puis relance la capture.');

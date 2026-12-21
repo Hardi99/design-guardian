@@ -84,8 +84,13 @@ export class DiffService {
         sameFrame ? e.local
         : sameParent && e.parent ? this.localPosition(e.node, e.parent)
         : { x: e.node.x, y: e.node.y };
+      // Frame de premier niveau (enfant direct de la page, hors élément flottant) : la ranger
+      // ailleurs sur le canvas n'est pas un changement de design → sa position n'est pas comparée.
+      const onCanvas = (e: FlatEntry) => e.parent?.type === 'PAGE' && !e.node.floating;
+      const p1 = pos(e1);
+      const p2 = onCanvas(e1) && onCanvas(e2) ? p1 : pos(e2);
       const v2Node = e2.node;
-      const changes = this.compareNodes({ ...e1.node, ...pos(e1) }, { ...v2Node, ...pos(e2) });
+      const changes = this.compareNodes({ ...e1.node, ...p1 }, { ...v2Node, ...p2 });
       if (!sameParent) {
         const from = e1.parent?.name ?? '—';
         const to = e2.parent?.name ?? '—';

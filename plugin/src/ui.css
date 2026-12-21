@@ -61,11 +61,19 @@ input[type="checkbox"]:disabled { opacity: .4; }
   /* Rangée de puces qui défile : fondu à droite (signale la suite) et barre fine. La marge de
      droite laisse la dernière puce hors du fondu une fois la rangée défilée jusqu'au bout. */
   .scroll-fade {
-    scrollbar-width: thin;
     padding-right: 24px;
     mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
   }
 }
+
+/* Barres de défilement (x et y) aux couleurs du plugin : fines, sans flèches, curseur discret
+   qui s'affirme au survol. Pas de scrollbar-width/scrollbar-color : dans Chromium récent ils
+   désactivent ces règles ::-webkit-scrollbar (et ne permettent pas de retirer les flèches). */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--dg-accent-line); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--dg-accent); }
 
 /* WCAG 2.4.7 — Focus visible pour tous les éléments interactifs. Dans @layer base : une
    classe utilitaire (ex. focus-visible:outline-none) peut la remplacer. */

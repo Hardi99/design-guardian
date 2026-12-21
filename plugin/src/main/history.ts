@@ -9,6 +9,7 @@ import { pageFrames, frameKey, type TrackableNode } from '../trackedFrames.js';
 import { send, fail } from './bridge';
 import { extractSnapshot } from './extract';
 import { applyFullSnapshot, flattenSnapshot, isOnCurrentPage } from './apply';
+import { alignOnLive } from '../restoreDiff.js';
 
 // Restore LOSSLESS : re-clone le clone d'historique du checkpoint et remplace le nœud live.
 // Renvoie true si effectué, false si aucun clone (→ l'appelant fait le repli).
@@ -255,8 +256,9 @@ export async function restorePage(versionId: string, snapshot: FigmaSnapshot, on
       if (step.kind === 'copy') { restored.push(await restoreFromCopy(hist!, page, step.copyId, step.live)); exact++; }
       else if (step.kind === 'reapply') {
         const currMap = new Map<string, NodeSnapshot>();
-        flattenSnapshot(extractSnapshot(step.live), currMap);
-        await applyFullSnapshot(step.live, step.snap, currMap, true);
+        const liveSnap = extractSnapshot(step.live);
+        flattenSnapshot(liveSnap, currMap);
+        await applyFullSnapshot(step.live, alignOnLive(step.snap, liveSnap.x, liveSnap.y), currMap, true);
         restored.push(step.live); partial++;
       } else missing++;
     } catch (e) { console.warn('[DG] restore: frame sautée', step.snap.id, e); missing++; }

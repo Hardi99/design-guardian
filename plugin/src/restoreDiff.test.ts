@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { changedProps, pickMatch, planResize } from './restoreDiff.js';
+import { alignOnLive, changedProps, pickMatch, planResize } from './restoreDiff.js';
 import type { NodeSnapshot } from './types.js';
 
 // Snapshot minimal de base (champs non testés laissés à des valeurs neutres).
@@ -137,3 +137,18 @@ describe("changedProps — champs absents d'une capture ancienne", () => {
   });
 });
 
+
+describe('alignOnLive — frame déplacée depuis l\'itération', () => {
+  it('décale tout l\'arbre pour que la racine soit à la position actuelle', () => {
+    const old = snap({ x: 0, y: 0, children: [snap({ id: 'c', x: 10, y: 20, children: [snap({ id: 'g', x: 15, y: 25 })] })] });
+    const moved = alignOnLive(old, 500, 300);
+    expect([moved.x, moved.y]).toEqual([500, 300]);
+    expect([moved.children![0].x, moved.children![0].y]).toEqual([510, 320]);
+    expect([moved.children![0].children![0].x, moved.children![0].children![0].y]).toEqual([515, 325]);
+  });
+
+  it('frame pas déplacée → snapshot inchangé', () => {
+    const old = snap({ x: 40, y: 40, children: [snap({ id: 'c', x: 50, y: 60 })] });
+    expect(alignOnLive(old, 40, 40)).toBe(old);
+  });
+});
