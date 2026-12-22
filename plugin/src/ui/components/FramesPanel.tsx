@@ -2,7 +2,7 @@ import { Fragment } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import type { Version } from '../../store.js';
 import { frameStats } from '../../frameNav.js';
-import { estimateMs, WARN_MS, groupBySection, type FrameEntry } from '../../trackedFrames.js';
+import { estimateMs, WARN_MS, groupBySection, trackedFirst, type FrameEntry } from '../../trackedFrames.js';
 import { timeAgo, plural } from '../../utils.js';
 import { send } from '../api.js';
 import { IconChevron, IconCheck } from './icons.js';
@@ -41,6 +41,13 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
   const [q, setQ] = useState('');
   const selected = useAppStore(s => s.selection); // frames sélectionnées dans Figma (clés)
   const rows = useRef(new Map<string, HTMLDivElement>());
+  // En haut : les frames suivies à l'ouverture de l'onglet, et les nouvelles dès qu'elles apparaissent.
+  // Jamais retirées pendant la visite : suivre (ou ne plus suivre) ne fait pas sauter la ligne.
+  const pinned = useRef<Set<string> | null>(null);
+  if (list) {
+    pinned.current ??= new Set(list.frames.filter(f => f.tracked).map(f => f.key));
+    for (const f of list.frames) if (f.fresh) pinned.current.add(f.key);
+  }
 
   useEffect(() => { send({ type: 'REQUEST_FRAMES' }); }, []); // liste à jour (calques comptés) à l'ouverture
   // Frame sélectionnée dans Figma : amenée à l'écran tout de suite, même loin dans la liste.
@@ -51,7 +58,8 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
   const tracked = frames.filter(f => f.tracked);
   const ms = estimateMs(frames);
   const nodes = tracked.reduce((s, f) => s + f.nodes, 0);
-  const shown = q ? frames.filter(f => f.name.toLowerCase().includes(q.toLowerCase())) : frames;
+  const ordered = trackedFirst(frames, pinned.current ?? new Set());
+  const shown = q ? ordered.filter(f => f.name.toLowerCase().includes(q.toLowerCase())) : ordered;
   const toTrack = shown.filter(f => !f.tracked); // « Tout suivre » agit sur les frames affichées (filtre compris)
   const track = (ids: string[]) => send({ type: 'SET_TRACKED', nodeIds: ids, tracked: true });
 
@@ -151,6 +159,7 @@ export function FramesPanel({ versions, onOpen }: { versions: Version[]; onOpen:
               <span class={`flex-1 min-w-0 flex items-center gap-2 ${f.tracked ? '' : 'text-dg-text-2'}`}>
                 <span class="flex-1 truncate">{f.name}</span>
                 {f.untracked && <span class="text-[11px] whitespace-nowrap">{untrackedNote(f.untracked)}</span>}
+                {f.fresh && <span class="chip flex-shrink-0 bg-dg-accent-soft text-dg-accent-text">Nouvelle</span>}
               </span>
             )}
             {f.tracked

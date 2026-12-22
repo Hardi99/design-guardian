@@ -20,8 +20,10 @@ describe('historyEntries', () => {
   const v3 = v(3, [['Accueil', 'unchanged'], ['Profil', 'initial']]);
   const v4 = v(4, [['Accueil', 'unchanged'], ['Profil', 'unchanged']]);
 
-  it('itérations, repère de suivi, capture vide masquée ; récent en haut', () => {
-    expect(historyEntries([v1, v2, v3, v4], null).map(shape)).toEqual(['Ajoutée au suivi : Profil (#3)', '#2', '#1']);
+  // Bug réel (10/12) : une frame ajoutée sur une page déjà capturée n'était qu'un repère (diff « Rendu indisponible »),
+  // alors que la même frame capturée avec la page était une itération. Sa 1re capture est une itération, partout.
+  it('itérations (dont l’entrée d’une frame dans le suivi), capture vide masquée ; récent en haut', () => {
+    expect(historyEntries([v1, v2, v3, v4], null).map(shape)).toEqual(['#3', '#2', '#1']);
   });
 
   it('version sans analyse (ancienne) : toujours une itération', () => {
@@ -37,9 +39,11 @@ describe('historyEntries', () => {
     expect(historyEntries([v1, v6], null).map(shape)).toEqual(['#6', 'Supprimée de la page : Brouillon (#6)', '#1']);
   });
 
-  it('plusieurs frames entrées : un seul repère au pluriel', () => {
+  it('plusieurs frames entrées : une itération qui les touche toutes', () => {
     const v2b = v(2, [['Accueil', 'unchanged'], ['A', 'initial'], ['B', 'initial']]);
-    expect(historyEntries([v1, v2b], null).map(shape)).toEqual(['Ajoutées au suivi : A, B (#2)', '#1']);
+    expect(historyEntries([v1, v2b], null).map(shape)).toEqual(['#2', '#1']);
+    const e = historyEntries([v1, v2b], null)[0];
+    expect(e.kind === 'iteration' && e.frames.map(f => f.name)).toEqual(['A', 'B']);
   });
 
   // Couper-coller : nouvel id Figma, même clé (dg_id). Le repère suit la clé.
@@ -53,12 +57,12 @@ describe('historyEntries', () => {
     expect(historyEntries([v1, v5], { key: 'k-Brouillon', id: 'id-Brouillon' }).map(shape)).toEqual(['Supprimée de la page : Brouillon (#5)']);
   });
 
-  it('entrée, sortie et suppression dans la même capture : UNE seule ligne de repère', () => {
+  it('entrée, sortie et suppression dans la même capture : l’itération et le repère de suppression', () => {
     const v6 = v(6, [['Accueil', 'unchanged'], ['Profil', 'initial']], {
       scope_out: [{ id: 'id-Brouillon', name: 'Brouillon' }, { id: 'id-Vieux', name: 'Vieux', deleted: true }],
     });
     expect(historyEntries([v1, v6], null).map(shape))
-      .toEqual(['Ajoutée au suivi : Profil · Supprimée de la page : Vieux (#6)', '#1']);
+      .toEqual(['#6', 'Supprimée de la page : Vieux (#6)', '#1']);
   });
 
   it('filtre : seules les itérations de la frame, numéros de page inchangés', () => {
@@ -71,8 +75,8 @@ describe('historyEntries', () => {
     expect(first.kind === 'iteration' && first.frames.map(f => f.name)).toEqual(['Panier']);
   });
 
-  it('filtre : la frame entrée dans le suivi a son repère', () => {
-    expect(historyEntries([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' }).map(shape)).toEqual(['Ajoutée au suivi : Profil (#3)']);
+  it('filtre : l’entrée de la frame dans le suivi est son itération de départ', () => {
+    expect(historyEntries([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' }).map(shape)).toEqual(['#3']);
   });
 
   it('itération sans filtre : frames touchées seulement (pas les inchangées)', () => {
@@ -87,13 +91,13 @@ describe('isIteration / iterationsOf', () => {
   const v3 = v(3, [['Accueil', 'unchanged'], ['Profil', 'initial']]);
   const v4 = v(4, [['Accueil', 'unchanged'], ['Profil', 'unchanged']]);
 
-  it('repères et captures vides ne sont pas des itérations', () => {
-    expect([v1, v2, v3, v4].map(isIteration)).toEqual([true, true, false, false]);
+  it('les captures vides ne sont pas des itérations ; l’entrée d’une frame en est une', () => {
+    expect([v1, v2, v3, v4].map(isIteration)).toEqual([true, true, true, false]);
   });
 
   it('itérations dans l’ordre ancien → récent, filtrables', () => {
-    expect(iterationsOf([v1, v2, v3, v4], null).map(x => x.id)).toEqual(['v1', 'v2']);
-    expect(iterationsOf([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' })).toEqual([]);
+    expect(iterationsOf([v1, v2, v3, v4], null).map(x => x.id)).toEqual(['v1', 'v2', 'v3']);
+    expect(iterationsOf([v1, v2, v3], { key: 'k-Profil', id: 'id-Profil' }).map(x => x.id)).toEqual(['v3']);
   });
 });
 

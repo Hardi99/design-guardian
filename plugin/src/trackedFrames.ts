@@ -21,6 +21,9 @@ import { timeAgo } from './utils.js';
 
 export const TRACKED_KEY = 'dg_tracked';
 export const UNTRACKED_KEY = 'dg_untracked'; // JSON { by, at } : qui a retiré le suivi, et quand
+// id de la frame à la dernière capture où elle était sur la page. Un double (Ctrl+D) copie la valeur
+// mais pas l'id : il compte comme nouveau (même principe que frameKey).
+export const SEEN_KEY = 'dg_seen';
 
 /**
  * Taux d'extraction MESURÉ (spikes 2 et 3 : 2 à 3 ms/nœud selon la profondeur et la
@@ -41,6 +44,7 @@ export interface FrameEntry {
   section?: { id: string; name: string }; // section qui la contient (la plus proche) ; absente = sur la page
   nodes: number; // 0 pour une frame non suivie — elle n'est pas traversée
   untracked?: Untracked; // suivie autrefois, retirée par… (absent si jamais suivie ou suivie)
+  fresh?: true; // apparue depuis la dernière capture, pas encore suivie (cf. newFrames)
 }
 
 export interface Untracked { by: string; at: string }
@@ -94,7 +98,8 @@ export function listFrames(children: readonly TrackableNode[]): FrameEntry[] {
     }
   };
   walk(children);
-  return out;
+  const fresh = new Set(newFrames(pageFrames(children)).map(n => n.id));
+  return fresh.size ? out.map(f => (fresh.has(f.id) ? { ...f, fresh: true as const } : f)) : out;
 }
 
 /** Liste en groupes : frames consécutives d'une même section (en-tête), ou hors section (sans en-tête). */
@@ -106,6 +111,30 @@ export function groupBySection<F extends Pick<FrameEntry, 'section'>>(frames: re
     else groups.push({ section: f.section ?? null, frames: [f] });
   }
   return groups;
+}
+
+const FRAME_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET']);
+const seen = (n: TrackableNode) => n.getPluginData(SEEN_KEY) === n.id;
+
+/** Frames apparues depuis la dernière capture, ni suivies ni retirées exprès : la capture demande
+ *  s'il faut les suivre. Page jamais capturée → aucune (le choix initial se fait dans la liste). */
+export function newFrames<N extends TrackableNode>(units: readonly N[]): N[] {
+  if (!units.some(seen)) return [];
+  return units.filter(n => FRAME_TYPES.has(n.type) && !seen(n) && !isTracked(n) && !n.getPluginData(UNTRACKED_KEY));
+}
+
+/** Pose le repère « vue à cette capture » (écrit seulement s'il change : pas de modif inutile du fichier). */
+export function markSeen(units: readonly TrackableNode[]): void {
+  for (const n of units) {
+    if (seen(n)) continue;
+    try { n.setPluginData(SEEN_KEY, n.id); } catch { /* viewer read-only */ }
+  }
+}
+
+/** Frames suivies en haut, ordre des calques gardé ; une section reste un bloc (tri à l'intérieur).
+ *  `pinned` = clés suivies À L'OUVERTURE de la liste : suivre une frame ne la fait pas sauter sous le curseur. */
+export function trackedFirst<F extends Pick<FrameEntry, 'key' | 'section'>>(frames: readonly F[], pinned: ReadonlySet<string>): F[] {
+  return groupBySection(frames).flatMap(g => [...g.frames.filter(f => pinned.has(f.key)), ...g.frames.filter(f => !pinned.has(f.key))]);
 }
 
 /** Éléments suivables d'une page, dans l'ordre de la page : ses enfants, une section étant

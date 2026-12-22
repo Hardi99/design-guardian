@@ -110,16 +110,14 @@ describe('classifyScopeChanges — frame suivie coupée-collée', () => {
 
 describe('textes de périmètre — sans IA, jamais « Aucune modification » trompeur', () => {
   const fr = (...names: string[]) => names.map((name, i) => ({ id: String(i), name }));
-  it('première capture : les frames suivies, nommées', () => {
-    expect(firstCheckpointNote(fr('Accueil', 'Panier', 'Profil'))).toBe('Première itération · 3 frames suivies : Accueil, Panier, Profil');
-    expect(firstCheckpointNote(fr('Accueil'))).toBe('Première itération · 1 frame suivie : Accueil');
+  it('première capture : « Itération #N » et le nombre de frames, sans leurs noms', () => {
+    expect(firstCheckpointNote(fr('Accueil', 'Panier', 'Profil'), 1)).toBe('Itération #1 · 3 frames suivies');
+    expect(firstCheckpointNote(fr('Accueil'), 1)).toBe('Itération #1 · 1 frame suivie');
+    expect(firstCheckpointNote(fr('A', 'B'), 2)).toBe('Itération #2 · 2 frames suivies');
   });
-  it('au-delà de 3 noms : « + N autres »', () => {
-    expect(firstCheckpointNote(fr('A', 'B', 'C', 'D', 'E'))).toBe('Première itération · 5 frames suivies : A, B, C + 2 autres');
-  });
-  it('frames ajoutées au suivi', () => {
-    expect(scopeNote({ scopeIn: fr('Panier') })).toBe('Ajoutée au suivi : Panier');
-    expect(scopeNote({ scopeIn: fr('A', 'B') })).toBe('Ajoutées au suivi : A, B');
+  it('frames ajoutées au suivi : le nombre, sans les noms', () => {
+    expect(scopeNote({ scopeIn: fr('Panier') })).toBe('1 frame ajoutée au suivi');
+    expect(scopeNote({ scopeIn: fr('A', 'B') })).toBe('2 frames ajoutées au suivi');
     expect(scopeNote({})).toBeNull();
   });
   // Bug réel (test du 20/11) : Test01 et Test02 coupées, le résumé ne disait que la frame ajoutée.
@@ -127,9 +125,9 @@ describe('textes de périmètre — sans IA, jamais « Aucune modification » tr
   // Ne plus suivre est un réglage, pas un changement de design : jamais dans l'historique.
   it('frames sorties : seule la suppression de la page est dite', () => {
     expect(scopeNote({ scopeOut: fr('Test01') })).toBeNull();
-    expect(scopeNote({ scopeOut: [{ id: '1', name: 'Test01', deleted: true }] })).toBe('Supprimée de la page : Test01');
+    expect(scopeNote({ scopeOut: [{ id: '1', name: 'Test01', deleted: true }] })).toBe('1 frame supprimée de la page');
     expect(scopeNote({ scopeIn: fr('Test03'), scopeOut: [{ id: '1', name: 'Test01', deleted: true }, { id: '2', name: 'Test02', deleted: true }, { id: '4', name: 'Test04' }] }))
-      .toBe('Ajoutée au suivi : Test03 · Supprimées de la page : Test01, Test02');
+      .toBe('1 frame ajoutée au suivi · 2 frames supprimées de la page');
   });
 });
 

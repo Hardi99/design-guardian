@@ -46,6 +46,7 @@ interface AppData {
   framesList:   FramesList | null // dernière liste des frames de la page reçue de Figma ; null = pas encore reçue
   selection:    string[]    // frames sélectionnées dans Figma (clés) : mises en avant dans la liste
   rendering:    string[]    // versions dont un rendu est en route dans Figma (cf. main.ts) : l'aperçu pulse
+  newFrames:    Array<{ id: string; name: string }> | null // capture en attente : suivre ces nouvelles frames ?
 }
 
 export type FramesList = Omit<Extract<MainToUI, { type: 'FRAMES_LIST' }>, 'type'>
@@ -68,6 +69,7 @@ export interface AppState extends AppData {
   setRendering:   (ids: string[])                         => void
   setSelection:   (keys: string[])                        => void
   setFrame:       (f: AppData['frame'])                   => void
+  setNewFrames:   (f: AppData['newFrames'])               => void
   setFilter:      (f: AppData['filter'])                  => void
   setTab:         (t: AppData['tab'])                     => void
   setTimeline:    (v: Version[])                          => void
@@ -99,6 +101,7 @@ export const INITIAL_STATE: AppData = {
   framesList:   null,
   rendering:    [],
   selection:    [],
+  newFrames:    null,
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -128,6 +131,7 @@ export const appStore = createStore<AppState>()((set) => ({
   setRendering:   (rendering)              => set({ rendering }),
   setSelection:   (selection)              => set({ selection }),
   setFrame:       (frame)                  => set({ frame }),
+  setNewFrames:   (newFrames)              => set({ newFrames }),
   setFilter:      (filter)                 => set({ filter }),
   setTab:         (tab)                    => set({ tab }),
   setTimeline:    (timeline)               => set({ timeline }),

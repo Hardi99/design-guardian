@@ -60,24 +60,23 @@ export function classifyScopeChanges(
 
 // Textes de périmètre, calculés sans IA : une capture qui ne fait qu'ajouter des frames au
 // suivi n'est ni vide (« Aucune modification ») ni un changement de design.
+// Les noms des frames n'y figurent pas : la ligne d'itération et les pastilles les montrent déjà.
 type Named = { name: string };
-const list = (f: Named[]) => f.slice(0, 3).map(x => x.name).join(', ') + (f.length > 3 ? ` + ${f.length - 3} autres` : '');
+const frames = (n: number, one: string, many: string) => `${n} frame${n > 1 ? `s ${many}` : ` ${one}`}`;
 
-export function firstCheckpointNote(frames: Named[]): string {
-  return `Première itération · ${frames.length} frame${frames.length > 1 ? 's suivies' : ' suivie'} : ${list(frames)}`;
+export function firstCheckpointNote(tracked: Named[], versionNumber: number): string {
+  return `Itération #${versionNumber} · ${frames(tracked.length, 'suivie', 'suivies')}`;
 }
 
 // Une frame supprimée de la page disparaît des diffs suivants : c'est un changement de design,
 // il est dit. Ne plus suivre une frame est un réglage (noté sur la frame dans le plugin) : jamais dit ici.
 type Out = Named & { key?: string; deleted?: boolean };
 type Scope = { scopeIn?: Named[]; scopeOut?: Out[] };
-const part = (f: Named[], one: string, many: string, rest: string) =>
-  f.length ? `${f.length > 1 ? many : one} ${rest} : ${list(f)}` : '';
-
 export function scopeNote({ scopeIn = [], scopeOut = [] }: Scope): string | null {
+  const deleted = scopeOut.filter(f => f.deleted);
   const parts = [
-    part(scopeIn, 'Ajoutée', 'Ajoutées', 'au suivi'),
-    part(scopeOut.filter(f => f.deleted), 'Supprimée', 'Supprimées', 'de la page'),
+    scopeIn.length ? frames(scopeIn.length, 'ajoutée au suivi', 'ajoutées au suivi') : '',
+    deleted.length ? frames(deleted.length, 'supprimée de la page', 'supprimées de la page') : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }

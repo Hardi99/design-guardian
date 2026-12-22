@@ -44,8 +44,8 @@ const HOME_TABS = ['frames', 'versions'] as const;
 function FilterChip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
     <button aria-pressed={on} onClick={onClick}
-      class={`chip flex-shrink-0 whitespace-nowrap text-[11px] px-2.5 py-0.5 border transition-colors max-w-[140px] truncate ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
-      {label}
+      class={`chip flex-shrink-0 whitespace-nowrap text-[11px] px-2.5 py-0.5 border transition-colors max-w-[140px] ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
+      <span class="min-w-0 truncate">{label}</span>
     </button>
   );
 }
@@ -75,6 +75,8 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   const [seen,     setSeen]     = useState<number | null>(null);
   // Liste des frames : gardée dans le store, elle survit au passage par l'écran de capture (jamais « 0 / 0 »).
   const framesList     = useAppStore(s => s.framesList);
+  const newFrames      = useAppStore(s => s.newFrames); // capture en attente : suivre les nouvelles frames ?
+  const setNewFrames   = useAppStore(s => s.setNewFrames);
   const pages          = framesList?.pages ?? [];
   const chips: FrameEntry[] = framesList?.frames.filter(f => f.tracked) ?? []; // frames suivies, ordre du panneau Calques
   const tracked        = framesList ? chips.map(f => f.name) : null;        // null = liste pas encore reçue
@@ -103,7 +105,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
   }, [apiKey, asset.id, reload]);
 
   // Ctrl+Entrée / ⌘+Entrée : Capturer (sauf sans frame suivie, ou boîte de dialogue ouverte).
-  const canCapture = tracked?.length !== 0 && !toDelete;
+  const canCapture = tracked?.length !== 0 && !toDelete && !newFrames;
   useEffect(() => {
     if (!canCapture) return;
     const onKey = (e: KeyboardEvent) => { if (isCaptureShortcut(e)) { e.preventDefault(); send({ type: 'REQUEST_SNAPSHOT' }); } };
@@ -235,10 +237,27 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
         {tracked?.length === 0 && (
           <p class="text-[12px] text-dg-text-2 text-center">Clique sur « Suivre » à côté d’une frame pour pouvoir capturer.</p>
         )}
-        <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}
-          title={`Capturer (${captureHint(navigator.platform)})`} aria-keyshortcuts="Control+Enter Meta+Enter">
-          <IconCamera /> <span class="truncate">{captureLabel(tracked ?? [])}</span>
-        </button>
+        {newFrames ? (
+          // Frames créées depuis la dernière capture : on demande avant de capturer, une seule fois.
+          <div role="alertdialog" aria-labelledby="new-frames-q" class="flex flex-col gap-2"
+            onKeyDown={e => { if (e.key === 'Escape') setNewFrames(null); }}>
+            <p id="new-frames-q" class="text-[12px] leading-snug">
+              {newFrames.length === 1 ? '1 nouvelle frame' : `${newFrames.length} nouvelles frames`} depuis la dernière capture
+              <span class="block text-dg-text-2 truncate">{newFrames.map(f => f.name).join(' · ')}</span>
+            </p>
+            <div class="flex gap-2">
+              <button class="btn-secondary flex-1" onClick={() => { setNewFrames(null); send({ type: 'REQUEST_SNAPSHOT', newFrames: 'skip' }); }}>Capturer sans</button>
+              <button class="btn-primary flex-1" autoFocus onClick={() => { setNewFrames(null); send({ type: 'REQUEST_SNAPSHOT', newFrames: 'track' }); }}>
+                {newFrames.length === 1 ? 'Suivre et capturer' : 'Les suivre et capturer'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button class="btn-primary w-full flex items-center justify-center gap-2" onClick={() => send({ type: 'REQUEST_SNAPSHOT' })} disabled={tracked?.length === 0}
+            title={`Capturer (${captureHint(navigator.platform)})`} aria-keyshortcuts="Control+Enter Meta+Enter">
+            <IconCamera /> <span class="truncate">{captureLabel(tracked ?? [])}</span>
+          </button>
+        )}
       </div>
 
       {toDelete && <ConfirmDialog text={deleteConfirmText(visible, toDelete)} confirm="Supprimer" busy={deleting} error={delErr}

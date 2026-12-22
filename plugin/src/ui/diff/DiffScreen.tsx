@@ -4,7 +4,7 @@ import type { FigmaSnapshot, RestorationDelta } from '../../types.js';
 import { useAppStore } from '../../useAppStore.js';
 import { appStore } from '../../store.js';
 import type { Version } from '../../store.js';
-import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab, captureAfterRestore, restoreTarget } from '../../frameNav.js';
+import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab, frameStart, captureAfterRestore, restoreTarget } from '../../frameNav.js';
 import type { FrameSummary } from '../../frameNav.js';
 import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
@@ -16,7 +16,6 @@ import { HighlightCanvas } from './DiffCanvas.js';
 import { NodeDetail } from './NodeDetail.js';
 import { DiffChips } from './DiffChips.js';
 import { IconBack, IconPrev, IconNext, IconRestore, IconCamera, IconSparkle, IconCheck, IconLocate } from '../components/icons.js';
-import { onTabKey } from '../tabNav.js';
 
 // Cache client des payloads diff (lourds, avec vignettes), par versionId. Niveau module
 // pour survivre au remount de DiffScreen (key={version.id} lors de la nav ◀▶).
@@ -212,7 +211,8 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
   const goBack = useCallback(() => { send({ type: 'RESIZE', width: 400, height: 600 }); setTab(null); setScreen(appStore.getState().frame ? 'frameHistory' : 'home'); }, []);
 
   const { data, loading, err, status, statusBusy, confirmingRestore, applyingToFigma, restoreMsg, heavyDone } = state;
-  const hasPrev = !!data?.prev_version;
+  // Pas d'« avant » : 1re capture de la page, ou de la frame affichée (entrée dans le suivi plus tard).
+  const hasPrev = !!data?.prev_version && !frameStart(version, tab?.key ?? null);
   // Image pas encore là : on attend (pulsation) tant qu'elle peut arriver, sans écran intermédiaire.
   const rendering = useAppStore(s => s.rendering);
   const waiting = renderWaiting(heavyDone, rendering, version.id);
@@ -243,7 +243,7 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
           <button aria-label="Itération précédente" title="Itération précédente (←)" disabled={!prevV}
             class="icon-btn" onClick={() => prevV && setDiffVersion(prevV)}><IconPrev /></button>
           <span class="text-[13px] font-semibold truncate px-1">
-            Itération #{version.version_number}{tabs.length === 1 && <span class="font-normal text-dg-text-2"> · {tabs[0].name}</span>}
+            Itération #{version.version_number}{tab && <span class="font-normal text-dg-text-2"> · {tab.name}</span>}
           </span>
           <button aria-label="Itération suivante" title="Itération suivante (→)" disabled={!nextV}
             class="icon-btn" onClick={() => nextV && setDiffVersion(nextV)}><IconNext /></button>
@@ -270,10 +270,10 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
 
       {canRestore && confirmingRestore && (
         <div role="alertdialog" aria-labelledby="restore-q" class="px-3 py-2.5 border-b border-dg-border bg-dg-accent-soft flex items-center gap-2 flex-shrink-0">
-          <p id="restore-q" class="flex-1 text-[12px] leading-snug">
+          <p id="restore-q" class="flex-1 min-w-0 truncate text-[12px]">
             {restoreFrame
-              ? <>Remettre <strong>« {restoreFrame.name} »</strong> comme dans l'<strong>itération #{target!.version_number}</strong> ? Les autres frames ne bougent pas.</>
-              : <>Remplacer <strong>toutes les frames suivies</strong> de la page par l'<strong>itération #{target!.version_number}</strong> ?</>} Les itérations suivantes restent dans l'historique.
+              ? <>Remettre <strong>« {restoreFrame.name} »</strong> comme dans l'<strong>itération #{target!.version_number}</strong> ?</>
+              : <>Remplacer <strong>toutes les frames suivies</strong> par l'<strong>itération #{target!.version_number}</strong> ?</>}
           </p>
           <button class="btn-secondary py-1 px-3" onClick={() => dispatch({ type: 'CANCEL_RESTORE' })}>Annuler</button>
           <button class="btn-primary py-1 px-3" autoFocus onClick={applyToFigma}>Restaurer</button>
@@ -290,21 +290,6 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
       {loading && <Spinner full />}
       {err     && <p role="alert" class="text-dg-danger text-[12px] p-4">{err}</p>}
 
-      {tabs.length > 1 && (
-        <div role="tablist" aria-label="Frames de l'itération" class="flex gap-1 pl-3 py-2 border-b border-dg-border overflow-x-auto scroll-fade flex-shrink-0">
-          {tabs.map((f, i) => {
-            const on = tab?.key === f.key;
-            const pick = (t: typeof f) => setTab({ key: t.key, id: t.id, name: t.name });
-            return (
-              <button key={f.key} role="tab" aria-selected={on} tabIndex={on || (!tab && i === 0) ? 0 : -1} onClick={() => pick(f)}
-                onKeyDown={e => onTabKey(e, i, tabs.length, j => pick(tabs[j]))}
-                class={`chip text-[11px] px-2.5 py-0.5 border whitespace-nowrap transition-colors ${on ? 'bg-dg-accent-soft border-dg-accent-line text-dg-accent-text font-semibold' : 'border-dg-border text-dg-text-2 hover:bg-dg-hover hover:text-dg-text'}`}>
-                {f.name}{f.changes > 0 ? ` · ${f.changes}` : ''}
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       {data && (
         hasPrev ? (
@@ -323,10 +308,10 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
             </div>
           </div>
         ) : (
-          // v1 : pas de diff (aucun parent), on montre le rendu de la version initiale.
+          // 1re capture (page ou frame) : pas de diff, on montre le rendu de départ.
           <div class="flex flex-1 flex-col overflow-hidden relative">
             <div class="px-3 py-2 text-[12px] text-dg-text-2 border-b border-dg-border flex items-center gap-1.5 flex-shrink-0">
-              <IconCamera /><span>Itération initiale — la comparaison démarre à la #2</span>
+              <IconCamera /><span>Première capture — la comparaison démarre à l’itération suivante</span>
             </div>
             {data.render_url && data.render_kind && data.current_frame
               ? <HighlightCanvas url={data.render_url} kind={data.render_kind} frame={data.current_frame}

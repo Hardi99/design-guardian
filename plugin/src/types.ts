@@ -101,6 +101,7 @@ export type MainToUI =
   | { type: 'INIT_ERROR'; message: string } // démarrage impossible (ex. fichier en lecture seule sans identifiant)
   | { type: 'RESTORE_COMPLETE'; applied: number; skipped: number; mode?: 'clone' | 'reapply' | 'frames'; exact?: number; partial?: number; missing?: number }
   | { type: 'ERROR'; message: string }
+  | { type: 'NEW_FRAMES'; frames: Array<{ id: string; name: string }> } // capture en attente : suivre les frames apparues depuis la dernière ?
   | { type: 'LINK_TOKEN'; token: string | null }
   | { type: 'CACHED_STATE'; apiKey: string | null; plan: string | null; assets: Asset[] | null }
   | { type: 'VERSION_CACHE'; assetId: string; versions: Version[]; branches: string[] }
@@ -118,7 +119,7 @@ export interface RestorationDelta {
 
 export type UIToMain =
   | { type: 'NOTIFY'; message: string; error?: boolean }
-  | { type: 'REQUEST_SNAPSHOT'; restoredFrom?: number } // restoredFrom : capture qui suit une restauration
+  | { type: 'REQUEST_SNAPSHOT'; restoredFrom?: number; newFrames?: 'track' | 'skip' } // restoredFrom : capture qui suit une restauration ; newFrames : réponse à NEW_FRAMES
   | { type: 'RETRY_INIT' }
   | { type: 'CHECK_PRESENCE'; identities: AssetIdentity[] }
   | { type: 'RENDER_FRAMES'; versionId: string; frames: Array<{ key: string; id: string }>; fromCopies?: boolean } // rendus par frame (après le POST) ; fromCopies = jamais la frame actuelle

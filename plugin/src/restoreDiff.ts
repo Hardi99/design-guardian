@@ -101,3 +101,14 @@ export function planResize(
   if (snap.layoutSizingVertical !== undefined) plan.vSizing = snap.layoutSizingVertical;
   return plan;
 }
+
+/** Snapshot recalé sur la position ACTUELLE de sa frame : ranger une frame ailleurs sur la page
+ *  n'est pas un changement de design, la restaurer ne doit ni la ramener ni sortir ses calques
+ *  du cadre (les positions capturées sont absolues). */
+export function alignOnLive(snap: NodeSnapshot, liveX: number, liveY: number): NodeSnapshot {
+  const dx = liveX - snap.x, dy = liveY - snap.y;
+  if (Math.abs(dx) < EPS && Math.abs(dy) < EPS) return snap;
+  const shift = (n: NodeSnapshot): NodeSnapshot =>
+    ({ ...n, x: n.x + dx, y: n.y + dy, ...(n.children ? { children: n.children.map(shift) } : {}) });
+  return shift(snap);
+}

@@ -782,6 +782,42 @@ describe('éléments flottants', () => {
   });
 });
 
+// ─── Frame déplacée sur la page ──────────────────────────────────────────────
+// Ranger ses frames sur le canvas n'est pas un changement de design : la position d'une frame
+// de premier niveau n'est pas comparée (sa taille, sa rotation et son contenu le restent).
+
+describe('frame déplacée sur la page', () => {
+  const n = (dg: string, type: string, x: number, y: number, children?: NodeSnapshot[], extra: Partial<NodeSnapshot> = {}): NodeSnapshot => ({
+    id: dg, dg_id: dg, name: dg, type, x, y, width: 100, height: 100, opacity: 1, fills: [], strokes: [],
+    ...(children ? { children } : {}), ...extra,
+  });
+  const page = (children: NodeSnapshot[]): FigmaSnapshot => ({
+    figmaNodeId: 'p', figmaNodeName: 'Page 1', capturedAt: '2026-12-10T00:00:00Z',
+    root: { ...n('Page 1', 'PAGE', 0, 0, children), width: 0, height: 0 },
+  });
+  const svc = new DiffService();
+
+  it('frame et contenu déplacés ensemble → aucun changement', () => {
+    const v1 = page([n('Home', 'FRAME', 0, 0, [n('Rect', 'RECTANGLE', 10, 10)])]);
+    const v2 = page([n('Home', 'FRAME', 500, 300, [n('Rect', 'RECTANGLE', 510, 310)])]);
+    expect(svc.compareSnapshots(v1, v2).totalChanges).toBe(0);
+  });
+
+  it('frame déplacée ET redimensionnée → seule la taille compte', () => {
+    const v1 = page([n('Home', 'FRAME', 0, 0)]);
+    const v2 = page([n('Home', 'FRAME', 500, 0, undefined, { width: 120 })]);
+    expect(svc.compareSnapshots(v1, v2).modified[0].changes.map(c => c.property)).toEqual(['width']);
+  });
+
+  it('un calque déplacé DANS la frame compte toujours', () => {
+    const v1 = page([n('Home', 'FRAME', 0, 0, [n('Rect', 'RECTANGLE', 10, 10)])]);
+    const v2 = page([n('Home', 'FRAME', 500, 0, [n('Rect', 'RECTANGLE', 530, 10)])]);
+    const d = svc.compareSnapshots(v1, v2);
+    expect(d.modified.map(m => m.nodeName)).toEqual(['Rect']);
+    expect(d.modified[0].changes.find(c => c.property === 'x')?.delta).toBe('+20.00px');
+  });
+});
+
 // ─── Trous de détection — peintures (remplissages ET contours) ───────────────
 
 describe('trous de détection — peintures', () => {
