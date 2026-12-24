@@ -26,3 +26,12 @@ export function frameBackground(fills: readonly PaintLike[]): string | null {
 export function withSvgBackground(svg: string, color: string): string {
   return svg.replace(/<svg\b[^>]*>/, m => `${m}<rect width="100%" height="100%" fill="${color}"/>`);
 }
+
+export const WEBP_QUALITY = 0.9; // ~6× plus léger qu'un PNG avec photo, perte invisible à l'œil
+
+/** Base64 du WebP rendu par canvas.toDataURL, ou null s'il n'en est pas un (Safari n'encode pas
+ *  le WebP et rend un PNG) ou s'il ne gagne rien sur le PNG. */
+export function webpIfLighter(dataUrl: string, pngB64Len: number): string | null {
+  const b64 = /^data:image\/webp;base64,(.+)$/.exec(dataUrl)?.[1];
+  return b64 && b64.length < pngB64Len ? b64 : null;
+}

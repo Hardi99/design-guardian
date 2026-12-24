@@ -36,15 +36,20 @@ export function renderPathFor(storagePath: string, kind: 'svg' | 'png', frameKey
   return storagePath.replace('.json', `${suffix}.${kind}`);
 }
 
+// kind 'png' = « image », PNG ou WebP : même emplacement et même échange pour les deux, donc les
+// plugins déjà publiés affichent aussi le WebP. Le vrai type se lit dans l'en-tête du fichier.
+const isWebp = (b: Buffer): boolean => b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
+
 // Upload du rendu au path dérivé. Utilisé par l'endpoint d'upload différé (le rendu ne
 // voyage plus dans le POST /checkpoints du chemin critique) et, en repli, par les anciens
 // clients qui l'envoient encore dans le POST. `upsert` : un re-render écrase l'ancien.
 export async function uploadRender(
   storage: StorageApi, storagePath: string, renderB64: string, kind: 'svg' | 'png', frameKey?: string,
 ): Promise<{ error: { message: string } | null }> {
-  const ctype = kind === 'png' ? 'image/png' : 'image/svg+xml';
+  const bytes = Buffer.from(renderB64, 'base64');
+  const ctype = kind === 'svg' ? 'image/svg+xml' : isWebp(bytes) ? 'image/webp' : 'image/png';
   return storage.from(SNAPSHOTS_BUCKET)
-    .upload(renderPathFor(storagePath, kind, frameKey), Buffer.from(renderB64, 'base64'), { contentType: ctype, upsert: true });
+    .upload(renderPathFor(storagePath, kind, frameKey), bytes, { contentType: ctype, upsert: true });
 }
 
 export interface PrevVersion { id: string; version_number: number; storage_path: string | null }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chooseFormat, b64Length, SVG_MAX_B64, frameBackground, withSvgBackground } from './renderFormat';
+import { chooseFormat, b64Length, SVG_MAX_B64, frameBackground, withSvgBackground, webpIfLighter } from './renderFormat';
 
 describe('chooseFormat', () => {
   it('SVG léger → svg', () => expect(chooseFormat(500_000)).toBe('svg'));
@@ -39,5 +39,16 @@ describe('withSvgBackground', () => {
   });
   it('prologue XML avant la balise svg : inchangé hors insertion', () => {
     expect(withSvgBackground('<?xml version="1.0"?><svg a="1"></svg>', 'red')).toBe('<?xml version="1.0"?><svg a="1"><rect width="100%" height="100%" fill="red"/></svg>');
+  });
+});
+
+// Mesuré le 2026-12-24 : page mobile avec photo en ×2, PNG 1507 Ko → WebP (qualité 90) 241 Ko.
+describe('webpIfLighter — l’aperçu part en WebP', () => {
+  it('WebP plus léger : on le prend', () => expect(webpIfLighter('data:image/webp;base64,AAAA', 8)).toBe('AAAA'));
+  it('navigateur sans encodeur WebP (Safari rend un PNG) : null', () => expect(webpIfLighter('data:image/png;base64,AAAA', 8)).toBeNull());
+  it('WebP plus lourd que le PNG : null', () => expect(webpIfLighter('data:image/webp;base64,AAAAAAAA', 8)).toBeNull());
+  it('canvas trop grand (data URL vide) : null', () => {
+    expect(webpIfLighter('data:,', 8)).toBeNull();
+    expect(webpIfLighter('data:image/webp;base64,', 8)).toBeNull();
   });
 });

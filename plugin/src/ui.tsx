@@ -1,6 +1,6 @@
 // ─── UI THREAD — Preact + HTTP. Aucun accès API Figma ici. ───────────────────
 
-import { addBackground } from './ui/renderBackground';
+import { prepareRender } from './ui/renderBackground';
 import { render, h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import type { MainToUI } from './types.js';
@@ -111,7 +111,7 @@ function App() {
           // exports). Échec : le rendu reste dans la liste d'attente, relancé à la prochaine ouverture.
           const key = appStore.getState().apiKey;
           if (key) {
-            void addBackground(msg.b64, msg.kind, msg.bg).then(b64 => api(key, `/api/checkpoints/${msg.versionId}/render`, {
+            void prepareRender(msg.b64, msg.kind, msg.bg).then(b64 => api(key, `/api/checkpoints/${msg.versionId}/render`, {
               method: 'POST',
               body: JSON.stringify({ render_svg_b64: b64, render_kind: msg.kind, frame_key: msg.key }),
             })).then(() => {
