@@ -134,3 +134,8 @@ export function captureAfterRestore(applied: number, versionNumber: number): Ext
 export function restoreTarget<T>(beforeMode: boolean, current: T, prev: T | null): T | null {
   return beforeMode ? prev : current;
 }
+
+/** Bouton « Restaurer » : toujours à sa place (l'en-tête ne bouge pas), grisé tant qu'il ne peut pas servir. */
+export function restoreButton(s: { loaded: boolean; number: number; confirming: boolean; applying: boolean }): { label: string; disabled: boolean } {
+  return { label: s.applying ? 'Restauration…' : `Restaurer #${s.number}`, disabled: !s.loaded || s.confirming || s.applying };
+}

@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'preact/hooks';
+import { useState, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Highlight } from '../../diffHighlights.js';
 import { clampView, type View } from '../../canvasView.js';
-import { svgCache } from './DiffScreen.js';
+import { cachedSvg, imageReady, loadSvg } from './images.js';
 
 export function NodeCrop({ url, frameW, frameH, bbox, alt }: { url: string; frameW: number; frameH: number; bbox: { x: number; y: number; w: number; h: number }; alt: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -25,27 +25,26 @@ export function NodeCrop({ url, frameW, frameH, bbox, alt }: { url: string; fram
 
 // ─── Frame-hero components (T2–T5) ───────────────────────────────────────────
 
-export function FrameImage({ url, kind, onReady }: { url: string; kind: 'svg' | 'png'; onReady?: () => void }) {
-  const [svg, setSvg] = useState<string | null>(null);
+export function FrameImage({ url, kind, onReady, onFail }: { url: string; kind: 'svg' | 'png'; onReady: () => void; onFail: () => void }) {
+  const [svg, setSvg] = useState<string | null>(() => cachedSvg(url));
   useEffect(() => {
-    if (kind !== 'svg') { setSvg(null); return; }
-    const hit = svgCache.get(url);
-    if (hit !== undefined) { setSvg(hit); return; }
+    if (kind !== 'svg') return;
     let alive = true;
-    setSvg(null);
-    fetch(url).then(r => r.text()).then(t => {
-      const out = t.replace(/(<svg[^>]*)\s+(?:width|height)="[^"]*"/g, '$1')
-                   .replace('<svg', '<svg style="width:100%;height:100%;display:block" preserveAspectRatio="xMidYMid meet"');
-      svgCache.set(url, out);
-      if (alive) setSvg(out);
-    }).catch(() => { if (alive) setSvg(''); });
+    setSvg(cachedSvg(url));
+    loadSvg(url).then(t => { if (alive) { setSvg(t); onReady(); } }).catch(() => { if (alive) onFail(); });
     return () => { alive = false; };
   }, [url, kind]);
-  useEffect(() => { if (kind === 'svg' && svg) onReady?.(); }, [svg, kind]);
-  if (kind === 'png') return <img src={url} alt="Rendu de la frame" draggable={false} onLoad={() => onReady?.()} class="w-full h-full object-contain" style={{ pointerEvents: 'none' }} />;
-  if (svg === null) return <div class="w-full h-full animate-pulse bg-dg-hover/40" />;
-  if (!svg) return <p class="text-dg-text-2 text-[12px]">Rendu indisponible</p>;
-  return <div class="w-full h-full" style={{ pointerEvents: 'none' }} dangerouslySetInnerHTML={{ __html: svg }} />;
+  if (kind === 'png') return <img key={url} src={url} alt="Rendu de la frame" draggable={false} onLoad={onReady} onError={onFail} class="w-full h-full object-contain" style={{ pointerEvents: 'none' }} />;
+  return svg ? <div class="w-full h-full" style={{ pointerEvents: 'none' }} dangerouslySetInnerHTML={{ __html: svg }} /> : null;
+}
+
+// Silhouette de la frame, à la place exacte où l'image va apparaître.
+export function FrameSkeleton({ frame, class: cls }: { frame: { w: number; h: number }; class: string }) {
+  return (
+    <svg role="status" aria-label="Chargement de l’image" viewBox={`0 0 ${frame.w} ${frame.h}`} class={`animate-pulse pointer-events-none ${cls}`}>
+      <rect width={frame.w} height={frame.h} class="fill-dg-hover" />
+    </svg>
+  );
 }
 
 const TONE_CLASS: Record<Highlight['tone'], string> = {
@@ -68,7 +67,8 @@ export function HighlightCanvas({ url, kind, frame, highlights, selectedId, onSe
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
-  useEffect(() => {
+  // Mesure et cadrage avant l'affichage (useLayoutEffect) : jamais de vue vide, même un instant.
+  useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
     const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
     ro.observe(el); setBox({ w: el.clientWidth, h: el.clientHeight });
@@ -78,12 +78,14 @@ export function HighlightCanvas({ url, kind, frame, highlights, selectedId, onSe
   const [view, setView] = useState<View>({ scale: 0, tx: 0, ty: 0 });
   // (re)cadre au fit quand le conteneur/frame change tant qu'on n'a pas zoomé
   const fitView = (): View => ({ scale: fit, tx: (box.w - frame.w * fit) / 2, ty: (box.h - frame.h * fit) / 2 });
-  useEffect(() => { setView(fitView()); }, [fit, frame.w, frame.h, box.w, box.h]);
+  useLayoutEffect(() => { setView(fitView()); }, [fit, frame.w, frame.h, box.w, box.h]);
   // Surlignages affichés seulement une fois le rendu de la frame chargé (sinon encadrés « flottants » sur un canvas vide).
   // URL de l'image prête (et non un booléen) : changer d'image invalide seul l'état, sans course
   // entre un onLoad instantané (PNG en cache) et un reset par useEffect, qui arrive après.
   const [readyUrl, setReadyUrl] = useState<string | null>(null);
-  const imgReady = readyUrl === url;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imgReady = readyUrl === url || imageReady(url, kind);
+  const failed = !imgReady && failedUrl === url;
 
   const drag = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean; onBg: boolean; captured: boolean } | null>(null);
   const onWheel = (e: WheelEvent) => {
@@ -122,7 +124,8 @@ export function HighlightCanvas({ url, kind, frame, highlights, selectedId, onSe
       onDblClick={() => setView(fitView())}>
       <div class="absolute top-0 left-0 origin-top-left"
         style={{ width: `${frame.w}px`, height: `${frame.h}px`, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})` }}>
-        <div class="absolute inset-0"><FrameImage url={url} kind={kind} onReady={() => setReadyUrl(url)} /></div>
+        {/* Cachée jusqu'au chargement complet : elle apparaît d'un coup, pas de haut en bas. */}
+        <div class={`absolute inset-0 ${imgReady ? '' : 'opacity-0'}`}><FrameImage url={url} kind={kind} onReady={() => setReadyUrl(url)} onFail={() => setFailedUrl(url)} /></div>
         {imgReady && view.scale > 0 && highlights.map(hl => (
           <button key={hl.nodeId}
             aria-label={`Voir le calque ${TONE_STYLE[hl.tone].label}`}
@@ -132,6 +135,8 @@ export function HighlightCanvas({ url, kind, frame, highlights, selectedId, onSe
           />
         ))}
       </div>
+      {!imgReady && !failed && <FrameSkeleton frame={frame} class="absolute inset-0 w-full h-full" />}
+      {failed && <p class="absolute inset-0 flex items-center justify-center text-dg-text-2 text-[12px]">Rendu indisponible.</p>}
       <button aria-label="Réinitialiser la vue" onClick={() => setView(fitView())}
         class="chip absolute bottom-2 right-2 z-10 py-1 bg-dg-raised/90 border border-dg-border text-dg-text-2 hover:text-dg-text hover:bg-dg-hover">Réinitialiser la vue</button>
     </div>
