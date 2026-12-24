@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Highlight } from '../../diffHighlights.js';
 import { clampView, type View } from '../../canvasView.js';
-import { cachedSvg, imageReady, loadSvg } from './images.js';
+import { cachedSvg, forgetUrl, imageReady, loadSvg } from './images.js';
 
 export function NodeCrop({ url, frameW, frameH, bbox, alt }: { url: string; frameW: number; frameH: number; bbox: { x: number; y: number; w: number; h: number }; alt: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -125,7 +125,7 @@ export function HighlightCanvas({ url, kind, frame, highlights, selectedId, onSe
       <div class="absolute top-0 left-0 origin-top-left"
         style={{ width: `${frame.w}px`, height: `${frame.h}px`, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})` }}>
         {/* Cachée jusqu'au chargement complet : elle apparaît d'un coup, pas de haut en bas. */}
-        <div class={`absolute inset-0 ${imgReady ? '' : 'opacity-0'}`}><FrameImage url={url} kind={kind} onReady={() => setReadyUrl(url)} onFail={() => setFailedUrl(url)} /></div>
+        <div class={`absolute inset-0 ${imgReady ? '' : 'opacity-0'}`}><FrameImage url={url} kind={kind} onReady={() => setReadyUrl(url)} onFail={() => { forgetUrl(url); setFailedUrl(url); }} /></div>
         {imgReady && view.scale > 0 && highlights.map(hl => (
           <button key={hl.nodeId}
             aria-label={`Voir le calque ${TONE_STYLE[hl.tone].label}`}

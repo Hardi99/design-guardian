@@ -13,7 +13,7 @@ import { buildHighlights, groupDiffs } from '../../diffHighlights.js';
 import { api, send, RENDER_EVENT } from '../api.js';
 import { messageOf } from '../errors.js';
 import { FrameSkeleton, HighlightCanvas } from './DiffCanvas.js';
-import { preloadImage } from './images.js';
+import { preloadImage, sameUrls } from './images.js';
 import { NodeDetail } from './NodeDetail.js';
 import { DiffChips } from './DiffChips.js';
 import { IconBack, IconPrev, IconNext, IconRestore, IconCamera, IconSparkle, IconCheck, IconLocate } from '../components/icons.js';
@@ -38,7 +38,7 @@ export function useDiffLoader(dispatch: (a: DiffAction) => void, apiKey: string,
     let alive = true; // on a quitté cette itération : plus aucun préchargement pour elle
     const get = async (id: string, full: boolean) => {
       const q = [full ? 'thumbs=1' : '', fq].filter(Boolean).join('&');
-      const d = await api<DiffData>(apiKey, `/api/versions/versions/${id}${q ? `?${q}` : ''}`);
+      const d = sameUrls(await api<DiffData>(apiKey, `/api/versions/versions/${id}${q ? `?${q}` : ''}`));
       if (full && cacheableDiff(d)) diffCache.set(ck(id), d);
       return d;
     };
@@ -77,7 +77,7 @@ export function useDiffLoader(dispatch: (a: DiffAction) => void, apiKey: string,
       if (!shown.has((e as CustomEvent<string>).detail)) return;
       diffCache.delete(ck(versionId));
       api<DiffData>(apiKey, `/api/versions/versions/${versionId}?thumbs=1${fq ? `&${fq}` : ''}`)
-        .then(full => { if (cacheableDiff(full)) diffCache.set(ck(versionId), full); dispatch({ type: 'HEAVY_LOADED', data: full }); })
+        .then(d => sameUrls(d)).then(full => { if (cacheableDiff(full)) diffCache.set(ck(versionId), full); dispatch({ type: 'HEAVY_LOADED', data: full }); })
         .catch(() => { /* le visuel arrivera à la prochaine ouverture */ });
     };
     window.addEventListener(RENDER_EVENT, onRender);

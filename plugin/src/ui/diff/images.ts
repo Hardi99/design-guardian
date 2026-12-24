@@ -12,6 +12,25 @@ export function imageReady(url: string, kind: Kind): boolean {
 }
 export const cachedSvg = (url: string): string | null => svgs.get(url) ?? null;
 
+// Le serveur signe une adresse différente à chaque réponse (valable 1 h) : sans la signature, c'est
+// le même fichier. On garde la 1re adresse vue, sinon la même image serait téléchargée deux fois.
+export const URL_TTL_MS = 50 * 60 * 1000;
+const known = new Map<string, { url: string; at: number }>();
+const fileOf = (url: string): string => url.split('?')[0];
+function sameUrl(url: string | null, now: number): string | null {
+  if (!url) return url;
+  const k = known.get(fileOf(url));
+  if (k && now - k.at < URL_TTL_MS) return k.url;
+  known.set(fileOf(url), { url, at: now });
+  return url;
+}
+/** À appliquer aux données reçues : tout l'écran (image, vignettes, préchargement) partage l'adresse. */
+export function sameUrls<T extends { render_url: string | null; prev_render_url: string | null }>(d: T, now = Date.now()): T {
+  return { ...d, render_url: sameUrl(d.render_url, now), prev_render_url: sameUrl(d.prev_render_url, now) };
+}
+/** Adresse en échec : la prochaine reçue la remplacera. */
+export const forgetUrl = (url: string): void => { known.delete(fileOf(url)); };
+
 // Deux demandes simultanées de la même image partagent un seul téléchargement.
 function once<T>(url: string, load: () => Promise<T>): Promise<T> {
   const running = loading.get(url) as Promise<T> | undefined;
@@ -48,5 +67,5 @@ async function loadPng(url: string): Promise<void> {
 /** Au mieux : un échec ne gêne rien, l'image sera redemandée à l'affichage. */
 export async function preloadImage(url: string | null, kind: Kind | null): Promise<void> {
   if (!url || !kind) return;
-  try { await (kind === 'svg' ? loadSvg(url) : loadPng(url)); } catch { /* cf. ci-dessus */ }
+  try { await (kind === 'svg' ? loadSvg(url) : loadPng(url)); } catch { forgetUrl(url); }
 }
