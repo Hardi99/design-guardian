@@ -46,18 +46,18 @@ export async function resolveRenderUrl(
 
 // Page-centric : une frame n'est rendue qu'aux versions où elle apparaît ou change. Son image
 // « avant » est donc celle de la DERNIÈRE version antérieure où elle a été rendue (remontée
-// bornée de la chaîne parent_id), pas forcément la parente directe.
+// bornée de la chaîne parent_id), pas forcément la parente directe. Les versions où elle n'était
+// pas suivie sont sautées : elle a pu être retirée du suivi puis suivie à nouveau.
 export async function frameRenderSource(
   supabase: SupabaseClient, parentId: string | null, frame: string,
-): Promise<string | null> {
+): Promise<{ storagePath: string | null; frame: { w: number; h: number } | null } | null> {
   let id = parentId;
   for (let i = 0; id && i < 50; i++) {
     const { data: v } = await supabase
       .from('versions').select('id, parent_id, storage_path, analysis_json').eq('id', id).single();
     if (!v) return null;
     const f = (v.analysis_json as DeltaJSON | null)?.frames?.find(x => x.key === frame);
-    if (!f) return null; // frame pas suivie à cette version : pas d'état « avant »
-    if (f.status !== 'unchanged') return (v.storage_path as string | null) ?? null;
+    if (f && f.status !== 'unchanged') return { storagePath: (v.storage_path as string | null) ?? null, frame: f.frame ?? null };
     id = (v.parent_id as string | null) ?? null;
   }
   return null;
