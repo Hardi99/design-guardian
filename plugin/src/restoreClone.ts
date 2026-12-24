@@ -101,3 +101,14 @@ export function restoreSummary({ exact, partial, missing }: { exact: number; par
   if (missing) parts.push(`${missing} introuvable${s(missing)}`);
   return parts.join(' · ');
 }
+
+/** À dire sur l'écran de résultat quand la restauration n'est pas à l'identique (le message de
+ *  Comparer est recouvert aussitôt par la capture). null = tout est revenu à l'identique. */
+export function restoreWarning(r: { mode?: 'clone' | 'reapply' | 'frames'; exact?: number; partial?: number; missing?: number }, versionNumber: number): string | null {
+  if (r.mode === 'clone') return null;
+  const missing = r.missing ?? 0;
+  const parts: string[] = [];
+  if (r.mode !== 'frames' || r.partial) parts.push(`Restauration partielle : la copie exacte de l’itération #${versionNumber} n’existe plus. Vérifie le résultat dans Figma.`);
+  if (missing) parts.push(`${missing} frame${missing > 1 ? 's' : ''} de l’itération #${versionNumber} ${missing > 1 ? 'n’ont pas pu être restaurées' : 'n’a pas pu être restaurée'}.`);
+  return parts.length ? parts.join(' ') : null;
+}

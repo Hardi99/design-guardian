@@ -1,4 +1,4 @@
-import { restoreSummary } from '../../restoreClone.js';
+import { restoreSummary, restoreWarning } from '../../restoreClone.js';
 import { useState, useEffect, useCallback, useReducer, useRef, useLayoutEffect } from 'preact/hooks';
 import type { FigmaSnapshot, RestorationDelta } from '../../types.js';
 import { useAppStore } from '../../useAppStore.js';
@@ -104,6 +104,7 @@ export function useRestoreListener(dispatch: (a: DiffAction) => void, versionNum
       if (msg?.type === 'ERROR') { dispatch({ type: 'APPLY_FAILED' }); return; }
       if (!msg || msg.type !== 'RESTORE_COMPLETE') return;
       dispatch({ type: 'APPLY_COMPLETE', applied: msg.applied ?? 0, skipped: msg.skipped, restoreMsg: buildRestoreMsg(msg) });
+      appStore.getState().setRestoreNote(restoreWarning(msg, versionNumber)); // lu sur l'écran de résultat
       // La restauration devient une itération, capturée tout de suite (écran de capture → résultat).
       const capture = captureAfterRestore(msg.applied ?? 0, versionNumber);
       if (capture) { send({ type: 'RESIZE', width: 400, height: 600 }); send(capture); }

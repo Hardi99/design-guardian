@@ -1,4 +1,5 @@
 // Lecture des propriétés natives Figma au moment de la capture (snapshot = source du diff).
+import { rotationOf, type Matrix } from '../placement.js';
 import type { NodeSnapshot, FigmaFill, FigmaStroke, FigmaVectorPath, FigmaEffect } from '../types';
 import { computeCornerRadii, type CornerInput } from '../cornerRadii.js';
 import { autoLayoutOf, strokeOf, spreadOf, variantOf, type ComponentInfo, type AutoLayoutLike, type PaintLike, type EffectLike } from '../capture.js';
@@ -46,15 +47,6 @@ export function extractLayoutPositioning(node: SceneNode): 'AUTO' | 'ABSOLUTE' |
   }
 }
 
-export function extractRotation(node: SceneNode): number {
-  // absoluteTransform row 0: [cos(θ), -sin(θ), tx] — note the negative sin
-  // atan2(-sin(θ), cos(θ)) = -θ, so we negate to get the actual clockwise angle
-  const a = node.absoluteTransform[0][0];
-  const b = node.absoluteTransform[0][1];
-  const deg = -Math.round(Math.atan2(b, a) * (180 / Math.PI) * 100) / 100;
-  return deg === 0 ? 0 : deg;
-}
-
 // Instance : composant principal (passe préalable) et variantes (componentProperties).
 export function componentOf(node: SceneNode): NodeSnapshot['component'] {
   if (node.type !== 'INSTANCE') return undefined;
@@ -82,7 +74,7 @@ export function extractSnapshot(node: SceneNode): NodeSnapshot {
       : undefined,
     opacity:  'opacity' in node ? (node as { opacity: number }).opacity : 1,
     visible:  'visible' in node ? (node as { visible: boolean }).visible : true,
-    rotation: extractRotation(node),
+    rotation: rotationOf(node.absoluteTransform as Matrix),
     fills:    extractFills(node),
     strokes:  extractStrokes(node),
     strokeWeight: safeNum('strokeWeight' in node ? (node as { strokeWeight: number | symbol }).strokeWeight : undefined),

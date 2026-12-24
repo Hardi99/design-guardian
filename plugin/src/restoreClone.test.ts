@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  hashSnapshot, latestCopy, pickHistoryClone, framesToPrune, planPageRestore, restoreSummary, stalePending, captureCopies, dropVersion,
+  hashSnapshot, latestCopy, pickHistoryClone, framesToPrune, planPageRestore, restoreSummary, restoreWarning, stalePending, captureCopies, dropVersion,
   type HistoryFrameInfo,
 } from './restoreClone.js';
 
@@ -126,5 +126,22 @@ describe('captureCopies — copies en attente d’UNE capture (rien n’a chang�
       f({ id: 'ok', versionIds: ['v1'] }),
     ];
     expect(captureCopies(frames, 'c1')).toEqual(['moi']);
+  });
+});
+
+describe('restoreWarning — à dire sur l’écran de résultat', () => {
+  it('tout est revenu à l’identique → rien à signaler', () => {
+    expect(restoreWarning({ mode: 'frames', exact: 2, partial: 0, missing: 0 }, 2)).toBeNull();
+    expect(restoreWarning({ mode: 'clone' }, 2)).toBeNull();
+  });
+  it('sans copie → restauration partielle, à vérifier', () => {
+    const text = 'Restauration partielle : la copie exacte de l’itération #2 n’existe plus. Vérifie le résultat dans Figma.';
+    expect(restoreWarning({ mode: 'frames', exact: 0, partial: 1, missing: 0 }, 2)).toBe(text);
+    expect(restoreWarning({ mode: 'reapply' }, 2)).toBe(text);
+    expect(restoreWarning({}, 2)).toBe(text); // reconstruite depuis l'image
+  });
+  it('frames introuvables → on le dit aussi', () => {
+    expect(restoreWarning({ mode: 'frames', exact: 1, partial: 0, missing: 2 }, 4)).toBe('2 frames de l’itération #4 n’ont pas pu être restaurées.');
+    expect(restoreWarning({ mode: 'frames', exact: 0, partial: 1, missing: 1 }, 4)).toContain('1 frame de l’itération #4 n’a pas pu être restaurée.');
   });
 });

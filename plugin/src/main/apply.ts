@@ -2,6 +2,7 @@
 import type { NodeSnapshot } from '../types';
 import { changedProps, pickMatch, planResize } from '../restoreDiff.js';
 import { readDgId } from '../figmaIdentity.js';
+import { placementFor, relativeTo, type Matrix } from '../placement.js';
 
 // ─── Delta-based restore helpers ─────────────────────────────────────────────
 
@@ -46,23 +47,36 @@ export async function loadNodeFonts(t: TextNode): Promise<void> {
   await Promise.all(fonts.map(f => figma.loadFontAsync(f).catch(() => { /* police indisponible — on ignore */ })));
 }
 
-// Single source of truth for applying a node's stored properties.
+function parentHasAutoLayout(node: SceneNode): boolean {
+  const p = node.parent;
+  return !!(p && 'layoutMode' in p && (p as FrameNode).layoutMode !== 'NONE');
+}
+
+// Conteneur auquel Figma rapporte la position : le 1er parent qui n'est ni un groupe ni une
+// opération booléenne. Directement sur la page : null (absolu = relatif).
+function containerTransform(node: SceneNode): Matrix | null {
+  let p: BaseNode | null = node.parent;
+  while (p && (p.type === 'GROUP' || p.type === 'BOOLEAN_OPERATION')) p = p.parent;
+  return p && 'absoluteTransform' in p ? p.absoluteTransform as Matrix : null;
+}
+
+// Position + rotation, comparées à l'état du calque MAINTENANT : son cadre vient d'être remis en
+// place et l'a emmené avec lui. Renvoie true si le calque a bougé.
+function placeNode(node: SceneNode, snap: NodeSnapshot): boolean {
+  if (!('relativeTransform' in node)) return false;
+  const inFlow = parentHasAutoLayout(node) && (node as FrameNode).layoutPositioning !== 'ABSOLUTE';
+  const target = placementFor(node.absoluteTransform as Matrix, snap, inFlow);
+  if (!target) return false;
+  const container = containerTransform(node);
+  (node as FrameNode).relativeTransform = container ? relativeTo(container, target) : target; // auto-layout : Figma ignore la position
+  return true;
+}
+
+// Single source of truth for applying a node's stored properties (position et rotation : placeNode).
 // Restore passes the full set; every property the snapshot holds is covered here.
 export async function applyDeltaProps(node: SceneNode, snap: NodeSnapshot, props: Set<string>): Promise<void> {
-  const inAutoLayout = (() => {
-    const p = node.parent;
-    return !!(p && 'layoutMode' in p && (p as FrameNode).layoutMode !== 'NONE');
-  })();
+  const inAutoLayout = parentHasAutoLayout(node);
 
-  if ((props.has('x') || props.has('y')) && !inAutoLayout && 'x' in node) {
-    let parentAbsX = 0, parentAbsY = 0;
-    if (node.parent && 'absoluteTransform' in node.parent) {
-      parentAbsX = (node.parent as SceneNode).absoluteTransform[0][2];
-      parentAbsY = (node.parent as SceneNode).absoluteTransform[1][2];
-    }
-    (node as { x: number; y: number }).x = snap.x - parentAbsX;
-    (node as { x: number; y: number }).y = snap.y - parentAbsY;
-  }
   if ((props.has('width') || props.has('height')) && 'resize' in node) {
     // En auto-layout, la taille dépend du mode de l'enfant (FIXED/HUG/FILL) : on restaure
     // le mode puis on resize (Figma applique aux axes FIXED, ignore HUG/FILL). Hors auto-layout,
@@ -75,8 +89,6 @@ export async function applyDeltaProps(node: SceneNode, snap: NodeSnapshot, props
   }
   if (props.has('opacity')  && 'opacity' in node) (node as BlendMixin).opacity = snap.opacity;
   if (props.has('visible'))                       node.visible = snap.visible ?? true;
-  if (props.has('rotation') && 'rotation' in node && snap.rotation !== undefined)
-    (node as SceneNode & { rotation: number }).rotation = snap.rotation;
   if ((props.has('cornerRadius') || props.has('cornerRadii')) && 'cornerRadius' in node) {
     if (snap.cornerRadii && snap.cornerRadii.length === 4) {
       const n = node as unknown as Record<string, number>;
@@ -163,9 +175,9 @@ export async function applyDeltaProps(node: SceneNode, snap: NodeSnapshot, props
 
 // Every property a snapshot can hold. Root excludes geometry (don't move/resize
 // the tracked frame); children include it (restore their layout within the frame).
-export const RESTORE_PROPS = ['opacity', 'visible', 'rotation', 'cornerRadius', 'cornerRadii', 'strokeWeight', 'fills', 'strokes', 'effects', 'fontFamily', 'fontWeight', 'fontStyle', 'characters', 'fontSize', 'letterSpacing', 'lineHeight', 'vectorPaths'];
+export const RESTORE_PROPS = ['opacity', 'visible', 'cornerRadius', 'cornerRadii', 'strokeWeight', 'fills', 'strokes', 'effects', 'fontFamily', 'fontWeight', 'fontStyle', 'characters', 'fontSize', 'letterSpacing', 'lineHeight', 'vectorPaths'];
 export const RESTORE_PROPS_ROOT     = new Set(RESTORE_PROPS);
-export const RESTORE_PROPS_CHILDREN = new Set([...RESTORE_PROPS, 'x', 'y', 'width', 'height']);
+export const RESTORE_PROPS_CHILDREN = new Set([...RESTORE_PROPS, 'width', 'height']);
 
 // Aplatit un arbre de snapshot en Map id → snapshot du nœud (pour le live-diff).
 export function flattenSnapshot(snap: NodeSnapshot, map: Map<string, NodeSnapshot>): void {
@@ -183,11 +195,13 @@ export async function applyFullSnapshot(node: SceneNode, snap: NodeSnapshot, cur
   try {
     const candidates = isRoot ? RESTORE_PROPS_ROOT : RESTORE_PROPS_CHILDREN;
     const curr = currMap.get(node.id);
-    const toApply = curr ? changedProps(curr, snap, candidates) : candidates;
-    if (toApply.size > 0) {
-      await applyDeltaProps(node, snap, toApply);
-      applied++;
-    }
+    const toApply = curr ? changedProps(curr, snap, candidates) : new Set(candidates);
+    // Redimensionner le cadre a pu étirer ce calque (contraintes) : taille relue maintenant.
+    if (!isRoot && 'width' in node && !parentHasAutoLayout(node)
+      && (Math.abs(node.width - snap.width) > 0.01 || Math.abs(node.height - snap.height) > 0.01)) toApply.add('width');
+    if (toApply.size > 0) await applyDeltaProps(node, snap, toApply);
+    const placed = placeNode(node, snap); // après la taille et le texte, qui peuvent déplacer le calque
+    if (toApply.size > 0 || placed) applied++;
   } catch (e) { skipped++; console.warn('[DG] restore: nœud sauté', node.id, node.type, e); }
 
   // Les enfants d'une INSTANCE sont verrouillés par Figma (« cannot be overridden
