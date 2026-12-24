@@ -81,7 +81,14 @@ export class DiffService {
       // déplacé en bloc : il a suivi) ; sinon la position visuelle absolue.
       const sameFrame = e1.frameKey === e2.frameKey;
       const sameParent = e1.parentKey === e2.parentKey;
-      const refOf = (e: FlatEntry) => (sameFrame ? e.frame : sameParent ? e.parent : null);
+      // Rotation : toujours lue dans le parent (groupe compris). Un calque contenu suit la rotation
+      // de son conteneur sans avoir été touché ; s'il est dans un groupe tourné, sa position aussi.
+      const angle = (e: FlatEntry) => {
+        const ref = sameParent ? e.parent : sameFrame ? e.frame : null;
+        return e.node.rotation === undefined ? undefined : e.node.rotation - (ref?.rotation ?? 0);
+      };
+      const parentTurned = sameParent && Math.abs(this.turn(e1.parent?.rotation ?? 0, e2.parent?.rotation ?? 0)) > this.EPSILON;
+      const refOf = (e: FlatEntry) => (sameFrame && !parentTurned ? e.frame : sameParent ? e.parent : null);
       const posOf = (n: NodeSnapshot, ref: NodeSnapshot | null) => (ref ? this.localPosition(n, ref) : { x: n.x, y: n.y });
       // Frame de premier niveau (enfant direct de la page, hors élément flottant) : la ranger
       // ailleurs sur le canvas n'est pas un changement de design → sa position n'est pas comparée.
@@ -89,7 +96,7 @@ export class DiffService {
       const p1 = posOf(e1.node, refOf(e1));
       const p2 = onCanvas(e1) && onCanvas(e2) ? p1 : this.movedFrom(p1, e1.node, refOf(e1), e2.node, refOf(e2));
       const v2Node = e2.node;
-      const changes = this.compareNodes({ ...e1.node, ...p1 }, { ...v2Node, ...p2 });
+      const changes = this.compareNodes({ ...e1.node, ...p1, rotation: angle(e1) }, { ...v2Node, ...p2, rotation: angle(e2) });
       if (!sameParent) {
         const from = e1.parent?.name ?? '—';
         const to = e2.parent?.name ?? '—';

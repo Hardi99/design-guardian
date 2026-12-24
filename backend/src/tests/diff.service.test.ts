@@ -1032,3 +1032,30 @@ describe('DiffService – id du calque dans l’itération précédente', () => 
     expect(svc.compareSnapshots(v('1:1', 100), v('1:1', 120)).modified[0].prevNodeId).toBeUndefined();
   });
 });
+
+// Cas réel test_oral_5 #14 : le logo retourné, l'image qu'il contient était aussi signalée tournée.
+describe('DiffService – rotation d’un conteneur : ses calques ont seulement suivi', () => {
+  // Conteneur 100×100 en (100, 100), enfant 20×20 en (10, 10) dedans ; `deg` tourne tout autour du coin.
+  const at = (deg: number, x: number, y: number) => {
+    const r = deg * Math.PI / 180;
+    return { x: 100 + Math.cos(r) * x - Math.sin(r) * y, y: 100 + Math.sin(r) * x + Math.cos(r) * y };
+  };
+  const scene = (type: string, deg: number, kid: Partial<NodeSnapshot> = {}): FigmaSnapshot => makeSnapshot({
+    id: 'f', type: 'FRAME', width: 400, height: 400,
+    children: [makeRoot({
+      id: 'box', type, ...at(deg, 0, 0), rotation: deg,
+      children: [makeRoot({ id: 'kid', width: 20, height: 20, ...at(deg, 10, 10), rotation: deg, ...kid })],
+    })],
+  });
+  const ids = (a: FigmaSnapshot, b: FigmaSnapshot) => svc.compareSnapshots(a, b).modified.map(m => m.nodeId);
+
+  it('frame tournée : elle seule est signalée', () => expect(ids(scene('FRAME', 0), scene('FRAME', 180))).toEqual(['box']));
+  it('groupe tourné : lui seul est signalé', () => expect(ids(scene('GROUP', 0), scene('GROUP', 30))).toEqual(['box']));
+  it('calque tourné dans son conteneur : signalé, avec sa propre rotation', () => {
+    const m = svc.compareSnapshots(scene('FRAME', 0), scene('FRAME', 180, { rotation: 225 })).modified.find(n => n.nodeId === 'kid');
+    expect(m?.changes.find(c => c.property === 'rotation')?.delta).toBe('+45.00°');
+  });
+  it('conteneur tourné mais calque resté droit : signalé', () => {
+    expect(ids(scene('FRAME', 0), scene('FRAME', 90, { rotation: 0 }))).toEqual(['box', 'kid']);
+  });
+});
