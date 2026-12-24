@@ -57,6 +57,11 @@ export function iterationsOf(versions: readonly Version[], f: FrameFilter | null
   return versions.filter(v => keep(v, f));
 }
 
+/** Versions de la page avec celle qu'on vient de capturer, ancien → récent (◀▶ de Comparer juste après une capture). */
+export function afterCapture(versions: readonly Version[], saved: Version): Version[] {
+  return [...versions.filter(v => v.id !== saved.id && v.branch_name === saved.branch_name), saved];
+}
+
 /** Filtre appliqué : seulement si sa puce est affichée (≥ 2 frames suivies). Liste pas encore reçue (null) : gardé. */
 export function activeFilter<F extends FrameFilter>(filter: F | null, trackedKeys: readonly string[] | null): F | null {
   if (!filter) return null;

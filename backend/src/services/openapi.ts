@@ -438,7 +438,7 @@ export function getOpenApiSpec() {
         put: {
           tags: ['Versions'],
           summary: 'Update version status',
-          description: 'Transitions a version between draft → review → approved. Setting approved records the approver and timestamp.',
+          description: 'Transitions a version between draft → review → approved. Setting approved records the timestamp.',
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
           requestBody: {
             required: true,

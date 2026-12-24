@@ -140,6 +140,7 @@ export interface NodeDelta {
   nodeId: string;
   nodeName: string;
   nodeType: string;
+  prevNodeId?: string; // id Figma dans la version précédente, s'il a changé (couper-coller)
   changes: PropertyChange[];
   // Contexte layout (recopié du snapshot v2) — pour la significativité géométrie dérivée
   layoutSizingHorizontal?: 'FIXED' | 'HUG' | 'FILL';
@@ -149,6 +150,10 @@ export interface NodeDelta {
   // par Figma — layoutSizing*/layoutPositioning sont renseignés pour TOUS les nœuds. undefined = inconnu.
   inAutoLayout?: boolean;
   bbox?: { x: number; y: number; w: number; h: number }; // bbox relative à la root — cf. geometry.service
+  // Modifiés seulement : les mêmes cadres dans la version précédente (vignette et encadré « avant »).
+  // Absents si le calque vient d'une autre frame, ou capture antérieure à ce champ.
+  beforeBbox?: { x: number; y: number; w: number; h: number };
+  beforeInstanceBbox?: { x: number; y: number; w: number; h: number };
   significance?: 'notable' | 'minor'; // stampé à la capture (cascade auto-layout résolue) — cf. significance.service
   // Regroupement des nœuds internes d'icônes/composants : `instanceRoot` = id de l'INSTANCE
   // la plus haute qui contient ce nœud (les enfants d'une icône se replient en 1 seul élément).

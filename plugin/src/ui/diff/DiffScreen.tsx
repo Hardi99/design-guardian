@@ -1,18 +1,19 @@
-import { restoreSummary } from '../../restoreClone.js';
+import { restoreSummary, restoreWarning } from '../../restoreClone.js';
 import { useState, useEffect, useCallback, useReducer, useRef, useLayoutEffect } from 'preact/hooks';
 import type { FigmaSnapshot, RestorationDelta } from '../../types.js';
 import { useAppStore } from '../../useAppStore.js';
 import { appStore } from '../../store.js';
 import type { Version } from '../../store.js';
-import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab, frameStart, captureAfterRestore, restoreTarget } from '../../frameNav.js';
+import { cacheableDiff, renderWaiting, nextValidation, diffTabs, initialTab, frameStart, captureAfterRestore, restoreTarget, restoreButton } from '../../frameNav.js';
 import type { FrameSummary } from '../../frameNav.js';
 import { diffReducer, initialDiffState } from '../../diffReducer.js';
 import type { DiffData, DiffAction } from '../../diffReducer.js';
+import { loadDiff } from '../../diffLoad.js';
 import { buildHighlights, groupDiffs } from '../../diffHighlights.js';
 import { api, send, RENDER_EVENT } from '../api.js';
 import { messageOf } from '../errors.js';
-import { Spinner } from '../components/common.js';
-import { HighlightCanvas } from './DiffCanvas.js';
+import { FrameSkeleton, HighlightCanvas } from './DiffCanvas.js';
+import { preloadImage, sameUrls } from './images.js';
 import { NodeDetail } from './NodeDetail.js';
 import { DiffChips } from './DiffChips.js';
 import { IconBack, IconPrev, IconNext, IconRestore, IconCamera, IconSparkle, IconCheck, IconLocate } from '../components/icons.js';
@@ -24,46 +25,47 @@ const diffCache = new Map<string, DiffData>();
 // point où une navigation ◀▶ pourrait autrement servir un payload obsolète depuis le cache.
 export function clearDiffCache() { diffCache.clear(); }
 
-// Cache client des SVG fetchés (transformés), par URL. Niveau module pour survivre au
-// remount de FrameImage lors de la nav ◀▶ : revenir sur une version déjà vue = rendu
-// instantané, pas de re-fetch réseau.
-export const svgCache = new Map<string, string>();
-
 export function useDiffLoader(dispatch: (a: DiffAction) => void, apiKey: string, versionId: string) {
   const siblings = useAppStore(s => s.siblings);
   // Page-centric : diff d'UNE frame (rendu, changements, cadres) — la clé entre dans le cache.
   const frameKey = useAppStore(s => s.tab?.key ?? null);
   const fq = frameKey ? `frame=${encodeURIComponent(frameKey)}` : '';
   const ck = (id: string) => `${id}|${frameKey ?? ''}`;
-  useEffect(() => {
+  const image = (d: DiffData) => preloadImage(d.render_url, d.render_kind);
+  // useLayoutEffect : une itération déjà en cache s'affiche sans passer par l'écran de chargement.
+  useLayoutEffect(() => {
     send({ type: 'RESIZE', width: 820, height: 640 });
+    let alive = true; // on a quitté cette itération : plus aucun préchargement pour elle
+    const get = async (id: string, full: boolean) => {
+      const q = [full ? 'thumbs=1' : '', fq].filter(Boolean).join('&');
+      const d = sameUrls(await api<DiffData>(apiKey, `/api/versions/versions/${id}${q ? `?${q}` : ''}`));
+      if (full && cacheableDiff(d)) diffCache.set(ck(id), d);
+      return d;
+    };
     const cached = diffCache.get(ck(versionId));
+    let current: Promise<DiffData | null>;
     if (cached) {
       // Déjà prefetché (nav ◀▶ vers un voisin) : rendu immédiat, pas de round-trip réseau.
       dispatch({ type: 'LOAD_SUCCESS', data: cached });
       dispatch({ type: 'HEAVY_LOADED', data: cached });
+      current = Promise.resolve(cached);
     } else {
-      api<DiffData>(apiKey, `/api/versions/versions/${versionId}${fq ? `?${fq}` : ''}`)
-        .then(data => {
-          dispatch({ type: 'LOAD_SUCCESS', data });
-          // Vignettes par-nœud en différé (lourdes) : le changelog s'affiche tout de suite,
-          // les images se remplissent ensuite. Échec silencieux (les vignettes sont optionnelles).
-          api<DiffData>(apiKey, `/api/versions/versions/${versionId}?thumbs=1${fq ? `&${fq}` : ''}`)
-            .then(full => { if (cacheableDiff(full)) diffCache.set(ck(versionId), full); dispatch({ type: 'HEAVY_LOADED', data: full }); })
-            .catch(() => dispatch({ type: 'HEAVY_DONE' }));
-        })
-        .catch(e => dispatch({ type: 'LOAD_ERROR', err: messageOf(e) }));
+      current = loadDiff(get(versionId, false), get(versionId, true), dispatch);
     }
-    // Prefetch en tâche de fond des 2 versions voisines (léger+thumbs) pour rendre la nav
+    // L'image affichée passe d'abord ; ensuite celles qu'un clic peut demander (◀, ▶, « Avant »).
+    const shown = current.then(d => (d ? image(d) : undefined));
+    // Prefetch en tâche de fond des 2 versions voisines (données + image) pour rendre la nav
     // ◀▶ suivante quasi instantanée. Silencieux : un échec ici ne doit pas gêner l'écran courant.
     const idx = siblings.findIndex(s => s.id === versionId);
     for (const neighbor of [siblings[idx - 1], siblings[idx + 1]]) {
-      if (neighbor && !diffCache.has(ck(neighbor.id))) {
-        api<DiffData>(apiKey, `/api/versions/versions/${neighbor.id}?thumbs=1${fq ? `&${fq}` : ''}`)
-          .then(d => { if (cacheableDiff(d)) diffCache.set(ck(neighbor.id), d); })
-          .catch(() => {});
-      }
+      if (!neighbor) continue;
+      const known = diffCache.get(ck(neighbor.id));
+      (known ? Promise.resolve(known) : get(neighbor.id, true))
+        .then(async d => { await shown; if (alive) await image(d); })
+        .catch(() => {});
     }
+    void Promise.all([current, shown]).then(([d]) => { if (d && alive) void preloadImage(d.prev_render_url, d.prev_render_kind); });
+    return () => { alive = false; };
   }, [apiKey, versionId, frameKey]);
 
   // Rendu arrivé après l'ouverture (il se fabrique après la sauvegarde) : on recharge le visuel
@@ -75,7 +77,7 @@ export function useDiffLoader(dispatch: (a: DiffAction) => void, apiKey: string,
       if (!shown.has((e as CustomEvent<string>).detail)) return;
       diffCache.delete(ck(versionId));
       api<DiffData>(apiKey, `/api/versions/versions/${versionId}?thumbs=1${fq ? `&${fq}` : ''}`)
-        .then(full => { if (cacheableDiff(full)) diffCache.set(ck(versionId), full); dispatch({ type: 'HEAVY_LOADED', data: full }); })
+        .then(d => sameUrls(d)).then(full => { if (cacheableDiff(full)) diffCache.set(ck(versionId), full); dispatch({ type: 'HEAVY_LOADED', data: full }); })
         .catch(() => { /* le visuel arrivera à la prochaine ouverture */ });
     };
     window.addEventListener(RENDER_EVENT, onRender);
@@ -104,6 +106,7 @@ export function useRestoreListener(dispatch: (a: DiffAction) => void, versionNum
       if (msg?.type === 'ERROR') { dispatch({ type: 'APPLY_FAILED' }); return; }
       if (!msg || msg.type !== 'RESTORE_COMPLETE') return;
       dispatch({ type: 'APPLY_COMPLETE', applied: msg.applied ?? 0, skipped: msg.skipped, restoreMsg: buildRestoreMsg(msg) });
+      appStore.getState().setRestoreNote(restoreWarning(msg, versionNumber)); // lu sur l'écran de résultat
       // La restauration devient une itération, capturée tout de suite (écran de capture → résultat).
       const capture = captureAfterRestore(msg.applied ?? 0, versionNumber);
       if (capture) { send({ type: 'RESIZE', width: 400, height: 600 }); send(capture); }
@@ -234,6 +237,10 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
   const canvasSource = beforeMode ? data?.prev_render_source : data?.render_source;
   const ok = status === 'approved';
   const canRestore = !!data && !!target;
+  const restoreNumber = target?.version_number ?? version.version_number;
+  const restore = restoreButton({ loaded: canRestore, number: restoreNumber, confirming: confirmingRestore, applying: applyingToFigma });
+  // Même disposition que le diff à venir (image à gauche, détail à droite) : rien ne saute à l'arrivée.
+  const loadingFrame = tabs.find(t => t.key === tab?.key)?.frame ?? null;
 
   return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text">
@@ -259,11 +266,11 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
           <IconCheck /> {ok ? 'Validée' : 'Marquer validée'}
         </button>
         {/* Une seule action de restauration : elle réécrit le canvas (toute la page), donc elle se confirme. */}
-        {canRestore && !confirmingRestore && (
-          <button onClick={() => dispatch({ type: 'ASK_RESTORE' })} disabled={applyingToFigma}
+        {(target || !data) && (
+          <button onClick={() => dispatch({ type: 'ASK_RESTORE' })} disabled={restore.disabled}
             class="btn-primary py-1 px-3 flex items-center gap-1.5 flex-shrink-0"
-            aria-label={`Restaurer l'itération #${target!.version_number} sur le canvas Figma`}>
-            <IconRestore /> {applyingToFigma ? 'Restauration…' : `Restaurer #${target!.version_number}`}
+            aria-label={`Restaurer l'itération #${restoreNumber} sur le canvas Figma`}>
+            <IconRestore /> {restore.label}
           </button>
         )}
       </div>
@@ -287,7 +294,12 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
         </div>
       )}
       {restoreMsg && <div role="status" class="px-3 py-2 bg-dg-success/10 border-b border-dg-success/40 text-dg-success text-[12px] flex-shrink-0">{restoreMsg}</div>}
-      {loading && <Spinner full />}
+      {loading && (
+        <div class="flex flex-1 min-h-0">
+          <RenderPlaceholder waiting frame={loadingFrame} />
+          {!frameStart(version, tab?.key ?? null) && <div class="w-72 border-l border-dg-border" />}
+        </div>
+      )}
       {err     && <p role="alert" class="text-dg-danger text-[12px] p-4">{err}</p>}
 
 
@@ -300,7 +312,7 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
               {canvasUrl && canvasKind && canvasFrame
                 ? <HighlightCanvas url={canvasUrl} kind={canvasKind} frame={canvasFrame}
                     highlights={highlights} selectedId={selectedId} onSelect={setSelectedId} />
-                : <RenderPlaceholder waiting={waiting} />}
+                : <RenderPlaceholder waiting={waiting} frame={canvasFrame ?? loadingFrame} />}
             </div>
             <div class="w-72 flex flex-col overflow-hidden">
               <NodeDetail node={selected} renderUrl={data.render_url} prevRenderUrl={data.prev_render_url}
@@ -316,7 +328,7 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
             {data.render_url && data.render_kind && data.current_frame
               ? <HighlightCanvas url={data.render_url} kind={data.render_kind} frame={data.current_frame}
                   highlights={[]} selectedId={null} onSelect={() => {}} />
-              : <RenderPlaceholder waiting={waiting} />}
+              : <RenderPlaceholder waiting={waiting} frame={canvasFrame ?? loadingFrame} />}
           </div>
         )
       )}
@@ -324,9 +336,9 @@ function DiffView({ tabs }: { tabs: FrameSummary[] }) {
   );
 }
 
-// Zone d'image vide : pulsation tant que l'image peut arriver, sinon une ligne discrète.
-function RenderPlaceholder({ waiting }: { waiting: boolean }) {
+// Zone d'image vide : silhouette de la frame tant que l'image peut arriver, sinon une ligne discrète.
+function RenderPlaceholder({ waiting, frame }: { waiting: boolean; frame: { w: number; h: number } | null }) {
   return waiting
-    ? <div class="flex-1 m-3 rounded-dg animate-pulse bg-dg-hover/40" aria-label="Chargement de l’image" />
+    ? <FrameSkeleton frame={frame ?? { w: 4, h: 3 }} class="flex-1 min-w-0 min-h-0" />
     : <div class="flex-1 flex items-center justify-center"><p class="text-dg-text-2 text-[12px]">Rendu indisponible.</p></div>;
 }

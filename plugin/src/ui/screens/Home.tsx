@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import type { MainToUI } from '../../types.js';
-import type { Version } from '../../store.js';
+import { appStore, type Version } from '../../store.js';
 import { useAppStore } from '../../useAppStore.js';
 import { defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, touchedFrames, nextValidation, homeState } from '../../frameNav.js';
 import { historyEntries, iterationsOf, activeFilter, latestIteration, defaultChip, type FrameFilter } from '../../history.js';
@@ -97,6 +97,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade: () => void }) {
     api<{ versions: Version[]; branches: string[] }>(apiKey, `/api/versions/tree?asset_id=${asset.id}`)
       .then(d => {
         setVersions(d.versions ?? []);
+        if (appStore.getState().asset?.id === asset.id) setTimeline(d.versions ?? []); // ◀▶ de Comparer après une capture
         const top = Math.max(0, ...(d.versions ?? []).map(v => v.version_number));
         if (top > 0 && !seenAtOpen.has(asset.id)) send({ type: 'SWAP_SEEN', assetId: asset.id, versionNumber: top });
         send({ type: 'PERSIST_VERSION_CACHE', assetId: asset.id, versions: d.versions ?? [], branches: d.branches ?? ['main'] });

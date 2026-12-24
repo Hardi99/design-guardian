@@ -63,13 +63,12 @@ export function buildNodeDiffs(
       changes: nd.changes, kind: 'modified',
       readable: formatNodeChanges(nd),
       significance: nd.significance ?? (notableModIds.has(nd.nodeId) ? 'notable' : 'minor'),
-      // Le delta courant ne porte pas de bbox « avant » pour les modified : repli
-      // prevSnap seulement si téléchargé (legacy) ; sinon null (crop avant = secondaire).
-      before_bbox: prevSnap ? nodeBboxRelative(prevSnap, nd.nodeId) : null,
+      // Stockée à la capture ; versions plus anciennes : repli prevSnap s'il est téléchargé, sinon null.
+      before_bbox: nd.beforeBbox ?? (prevSnap ? nodeBboxRelative(prevSnap, nd.nodeId) : null),
       after_bbox:  nd.bbox ?? (currentSnap ? nodeBboxRelative(currentSnap, nd.nodeId) : null),
       instance_root: nd.instanceRoot ?? null,
       instance_name: nd.instanceName ?? null,
-      instance_before_bbox: null, // avant = null sur le chemin nominal (comme before_bbox)
+      instance_before_bbox: nd.beforeInstanceBbox ?? null,
       instance_after_bbox:  nd.instanceBbox ?? null,
       viewport: nd.viewport ?? null,
     });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { historyEntries, isIteration, iterationsOf, activeFilter, latestIteration, defaultChip } from './history.js';
+import { historyEntries, afterCapture, isIteration, iterationsOf, activeFilter, latestIteration, defaultChip } from './history.js';
 import type { Version } from './store.js';
 
 type St = 'initial' | 'modified' | 'unchanged';
@@ -131,4 +131,17 @@ describe('defaultChip — la puce choisie quand aucune ne l’a été', () => {
   it('la dernière frame qui a changé', () => expect(defaultChip(chips, hist)).toBe(chips[1]));
   it('aucune frame n’a encore changé : la 1re puce', () => expect(defaultChip(chips, [])).toBe(chips[0]));
   it('moins de 2 puces : pas de puce', () => expect(defaultChip(chips.slice(0, 1), hist)).toBeNull());
+});
+
+describe('afterCapture — ◀▶ de Comparer juste après une capture', () => {
+  const at = (n: number) => ({ id: `v${n}`, version_number: n, branch_name: 'main', parent_id: n > 1 ? `v${n - 1}` : null, total_changes: 1, frames: [] }) as unknown as Version;
+  it('la nouvelle itération suit les précédentes : ◀ est possible', () => {
+    expect(iterationsOf(afterCapture([at(1), at(2)], at(3)), null).map(x => x.id)).toEqual(['v1', 'v2', 'v3']);
+  });
+  it('déjà dans la liste (rechargée entre-temps) : pas de double', () => {
+    expect(afterCapture([at(1), at(2)], at(2)).map(x => x.id)).toEqual(['v1', 'v2']);
+  });
+  it('autre branche : ignorée', () => {
+    expect(afterCapture([{ ...at(1), branch_name: 'essai' }], at(2)).map(x => x.id)).toEqual(['v2']);
+  });
 });

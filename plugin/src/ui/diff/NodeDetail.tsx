@@ -1,5 +1,17 @@
 import type { NodeDiffVisual } from '../../diffReducer.js';
 import { NodeCrop } from './DiffCanvas.js';
+import { hexColors, moveText, num, swatch } from '../../changeValues.js';
+
+// Pastille + code(s) couleur ; un dégradé a une pastille plus large, dans ses couleurs.
+function ColorValue({ value, muted = false }: { value: string; muted?: boolean }) {
+  const colors = hexColors(value) ?? [value];
+  return (
+    <span class="inline-flex items-center gap-1.5">
+      <span class={`inline-block h-3 flex-shrink-0 rounded-sm border border-dg-border ${colors.length > 1 ? 'w-8' : 'w-3'}`} style={{ background: swatch(colors) }} />
+      <span class={`font-mono ${muted ? 'text-dg-text-2' : ''}`}>{value}</span>
+    </span>
+  );
+}
 
 export function NodeDetail({ node, renderUrl, prevRenderUrl, currentFrame, prevFrame }: {
   node: NodeDiffVisual | null;
@@ -37,22 +49,20 @@ export function NodeDetail({ node, renderUrl, prevRenderUrl, currentFrame, prevF
             <div key={i} class="flex items-center gap-2 text-[12px]">
               <span class="text-dg-text-2 w-16 flex-shrink-0">{r.label}</span>
               <span class="text-dg-text flex items-center gap-1.5 leading-tight">
-                {r.kind === 'color' ? (
-                  <>
-                    <span class="inline-block w-3 h-3 rounded-sm border border-dg-border" style={{ background: r.from }} />
-                    <span class="font-mono text-dg-text-2">{r.from}</span>
+                {r.kind === 'color' || (r.kind === 'text' && hexColors(r.from) && hexColors(r.to)) ? (
+                  <span class="flex flex-wrap items-center gap-1.5">
+                    <ColorValue value={r.from} muted />
                     <span class="text-dg-text-3">→</span>
-                    <span class="inline-block w-3 h-3 rounded-sm border border-dg-border" style={{ background: r.to }} />
-                    <span class="font-mono">{r.to}</span>
-                  </>
+                    <ColorValue value={r.to} />
+                  </span>
                 ) : (r.kind === 'weight' || r.kind === 'text') ? (
                   <span><span class="text-dg-text-2">{r.from}</span> → {r.to}</span>
                 ) : r.kind === 'rotation' ? (
-                  <span>↻ {r.degrees > 0 ? '+' : ''}{r.degrees}°</span>
+                  <span>↻ {num(r.degrees, true)}°</span>
                 ) : r.kind === 'move' ? (
-                  <span>↔ {r.dx}px, {r.dy}px</span>
+                  <span>{moveText(r.dx, r.dy)}</span>
                 ) : r.kind === 'resize' ? (
-                  <span>⤢ {r.dw > 0 ? '+' : ''}{r.dw}px, {r.dh > 0 ? '+' : ''}{r.dh}px</span>
+                  <span>⤢ {num(r.dw, true)}px, {num(r.dh, true)}px</span>
                 ) : r.kind === 'opacity' ? (
                   <span>{r.from}% → {r.to}%</span>
                 ) : r.kind === 'visibility' ? (

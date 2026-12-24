@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameHistory, frameStart, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, captureAfterRestore, restoreTarget, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
+import { frameHistory, frameStart, frameStats, hasFrameNav, touchedFrames, cacheableDiff, defaultHomeTab, sinceLastVisit, captureLabel, deleteConfirmText, renderWaiting, homeState, captureAfterRestore, restoreTarget, restoreButton, nextValidation, diffTabs, initialTab, captureOutcome } from './frameNav.js';
 import type { Version } from './store.js';
 
 const v = (id: string, at: string, frames?: Array<[string, 'initial' | 'modified' | 'unchanged']>): Version => ({
@@ -207,4 +207,13 @@ describe('frameStart — 1re capture de la frame affichée', () => {
     expect(frameStart(v1, null)).toBe(true);
     expect(frameStart(v2, null)).toBe(false);
   });
+});
+
+// L'en-tête ne doit pas bouger : le bouton garde sa place, seul son état change.
+describe('restoreButton', () => {
+  const ready = { loaded: true, number: 5, confirming: false, applying: false };
+  it('prêt → actif', () => expect(restoreButton(ready)).toEqual({ label: 'Restaurer #5', disabled: false }));
+  it('chargement → même libellé, grisé', () => expect(restoreButton({ ...ready, loaded: false })).toEqual({ label: 'Restaurer #5', disabled: true }));
+  it('confirmation ouverte → à sa place, grisé', () => expect(restoreButton({ ...ready, confirming: true })).toEqual({ label: 'Restaurer #5', disabled: true }));
+  it('restauration en cours → grisé', () => expect(restoreButton({ ...ready, applying: true })).toEqual({ label: 'Restauration…', disabled: true }));
 });

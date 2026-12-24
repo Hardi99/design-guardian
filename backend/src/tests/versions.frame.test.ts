@@ -98,3 +98,33 @@ describe('GET /versions/:id?frame= — image « avant » quand la frame n\'a pas
     expect(body.prev_render_url).toBe('https://signed/a1/main/v1_render_A.png');
   });
 });
+
+// Frame retirée du suivi puis suivie à nouveau : les versions intermédiaires ne la connaissent
+// pas, mais elle a bien un état « avant » (cas réel Test01 : #9, dernière image à la #3).
+describe('GET /versions/:id?frame= — frame suivie à nouveau après une interruption', () => {
+  const version = (n: number, own: { status: string; w: number } | null) => ({
+    id: `v${n}`, parent_id: n > 1 ? `v${n - 1}` : null, storage_path: `a1/main/v${n}.json`, status: 'draft', assets: { project_id: 'p1' },
+    analysis_json: { ...delta(frames({ w: 1, h: 1 }, { w: 1, h: 1 })),
+      frames: own ? [{ key: 'A', id: '1:1', name: 'Accueil', frame: { w: own.w, h: 800 }, status: own.status, changes: 1 }] : [] },
+  });
+  const read = async () => (await createApp().request('/api/versions/versions/v4?thumbs=1&frame=A', { headers: { 'X-API-Key': 'k' } }))
+    .json() as Promise<{ prev_render_url: string | null; prev_frame: unknown }>;
+
+  beforeEach(() => {
+    st.stored = new Set(['a1/main/v4_render_A.png', 'a1/main/v1_render_A.png']);
+    st.rows = { v1: version(1, { status: 'initial', w: 390 }), v2: version(2, null), v3: version(3, null), v4: version(4, { status: 'modified', w: 400 }) };
+  });
+
+  it('saute les versions sans elle : image ET dimensions de son dernier rendu', async () => {
+    const body = await read();
+    expect(body.prev_render_url).toBe('https://signed/a1/main/v1_render_A.png');
+    expect(body.prev_frame).toEqual({ w: 390, h: 800 });
+  });
+
+  it('frame nouvelle à cette version → aucun « avant »', async () => {
+    st.rows.v4 = version(4, { status: 'initial', w: 400 });
+    const body = await read();
+    expect(body.prev_render_url).toBeNull();
+    expect(body.prev_frame).toBeNull();
+  });
+});

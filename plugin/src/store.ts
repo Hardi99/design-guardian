@@ -35,6 +35,7 @@ interface AppData {
   renderSvgB64: string | undefined
   renderKind:   'svg' | 'png' | undefined
   restoredFrom: number | undefined // capture en cours lancée par une restauration (numéro restauré)
+  restoreNote:  string | null // restauration pas à l'identique : à dire sur l'écran de résultat
   initErr:      string | null
   diffVersion:  Version | null
   siblings:     Version[]   // versions de la branche courante (ordre ancien→récent) pour la nav ◀▶ du diff
@@ -73,6 +74,7 @@ export interface AppState extends AppData {
   setFilter:      (f: AppData['filter'])                  => void
   setTab:         (t: AppData['tab'])                     => void
   setTimeline:    (v: Version[])                          => void
+  setRestoreNote: (n: string | null)                      => void
 }
 
 // ─── Initial state ────────────────────────────────────────────────────────────
@@ -90,6 +92,7 @@ export const INITIAL_STATE: AppData = {
   renderSvgB64: undefined,
   renderKind:   undefined,
   restoredFrom: undefined,
+  restoreNote:  null,
   initErr:      null,
   diffVersion:  null,
   siblings:     [],
@@ -120,7 +123,7 @@ export const appStore = createStore<AppState>()((set) => ({
   // Même historique (mis à jour après une capture) : la vue ne bouge pas. Autre historique : on repart de zéro.
   setAsset:       (asset)                  => set(st => (asset && st.asset?.id === asset.id
     ? { asset }
-    : { asset, branch: 'main', frame: null, filter: null, tab: null })),
+    : { asset, branch: 'main', frame: null, filter: null, tab: null, timeline: [] })),
   setBranch:      (branch)                 => set({ branch }),
   setSnapshot:    (snapshot, renderSvgB64, renderKind, restoredFrom) => set({ snapshot, renderSvgB64, renderKind, restoredFrom }),
   setInitErr:     (initErr)                => set({ initErr }),
@@ -135,6 +138,7 @@ export const appStore = createStore<AppState>()((set) => ({
   setFilter:      (filter)                 => set({ filter }),
   setTab:         (tab)                    => set({ tab }),
   setTimeline:    (timeline)               => set({ timeline }),
+  setRestoreNote: (restoreNote)            => set({ restoreNote }),
 }))
 
 // Remet les données à zéro entre chaque test (beforeEach(() => resetStore()))

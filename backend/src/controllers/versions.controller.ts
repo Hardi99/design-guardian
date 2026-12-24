@@ -108,24 +108,30 @@ versionsRouter.get('/versions/:id', pluginMiddleware, async (c) => {
     ? await resolveSnapshot(getSupabaseStorage(), prevVersion)
     : null;
 
+  // Page-centric : dernier rendu antérieur de la frame. Nouvelle à cette version = pas d'« avant ».
+  const isNewFrame = !!frame && delta?.frames?.find(f => f.key === frame)?.status === 'initial';
+  const prevSource = wantThumbs && frame && !isNewFrame
+    ? await frameRenderSource(supabase, (versionData.parent_id as string | null) ?? null, frame)
+    : null;
+
   const [curUrl, prevUrl] = wantThumbs
     ? await Promise.all([
         resolveRenderUrl(versionData.storage_path, currentSnap, frame),
-        resolveRenderUrl(frame ? await frameRenderSource(supabase, (versionData.parent_id as string | null) ?? null, frame) : prevVersion?.storage_path ?? null, prevSnap, frame),
+        resolveRenderUrl(frame ? prevSource?.storagePath ?? null : prevVersion?.storage_path ?? null, prevSnap, frame),
       ])
     : [null, null];
 
   const nodeDiffs = buildNodeDiffs(delta, currentSnap, prevSnap);
 
   // Page-centric, diff d'une frame : ses dimensions sont dans le résumé frames[] de la version
-  // et de sa parente (aucun snapshot à télécharger).
+  // et de celle d'où vient l'image « avant », sinon la parente (aucun snapshot à télécharger).
   const frameDims = (d: DeltaJSON | null | undefined) => (frame ? d?.frames?.find(f => f.key === frame)?.frame ?? null : null);
   // Frame courante : géométrie stockée en priorité, repli snapshot (legacy) sinon.
   const current_frame = frame ? frameDims(delta) : storedFrame ?? (currentSnap ? renderFrame(currentSnap) : null);
   // Frame précédente : celle que le parent a stockée à sa propre capture, sinon repli
   // snapshot (legacy, ou v1 : pas de delta donc pas de frame stockée).
   const prev_frame = frame
-    ? frameDims(prevVersion?.analysis_json as DeltaJSON | null)
+    ? prevSource?.frame ?? frameDims(prevVersion?.analysis_json as DeltaJSON | null)
     : storedPrevFrame ?? (prevSnap ? renderFrame(prevSnap) : null);
 
   return c.json({
@@ -183,16 +189,16 @@ versionsRouter.put('/versions/:id/status', pluginMiddleware, zValidator('json', 
       : c.json<ErrorResponse>({ error: 'Version not found' }, 404);
   }
 
+  // Pas d'approved_by : il référence un compte (profiles), or le plugin n'identifie qu'un projet.
   const update: Partial<Version> = {
     status,
-    approved_by: status === 'approved' ? c.get('projectId') : null,
     approved_at: status === 'approved' ? new Date().toISOString() : null,
   };
 
   const { data, error } = await getSupabaseClient()
     .from('versions').update(update).eq('id', id).select().single();
 
-  if (error || !data) return dbError(c, 'Version not found', error, 404);
+  if (error || !data) return dbError(c, 'Failed to update status', error);
   return c.json<ApproveVersionResponse>({ version: data });
 });
 

@@ -16,6 +16,7 @@ const COORD_TRANSPARENT = new Set(['GROUP', 'BOOLEAN_OPERATION']);
 interface FlatEntry {
   node: NodeSnapshot;               // tel que capturé (coordonnées absolues)
   local: { x: number; y: number };  // position dans le cadre de référence
+  frame: NodeSnapshot | null;        // cadre de référence
   parent: NodeSnapshot | null;
   parentKey: string | null;         // clé d'appariement du parent (changement de parent)
   frameKey: string | null;          // clé d'appariement du cadre de référence
@@ -80,17 +81,22 @@ export class DiffService {
       // déplacé en bloc : il a suivi) ; sinon la position visuelle absolue.
       const sameFrame = e1.frameKey === e2.frameKey;
       const sameParent = e1.parentKey === e2.parentKey;
-      const pos = (e: FlatEntry) =>
-        sameFrame ? e.local
-        : sameParent && e.parent ? this.localPosition(e.node, e.parent)
-        : { x: e.node.x, y: e.node.y };
+      // Rotation : toujours lue dans le parent (groupe compris). Un calque contenu suit la rotation
+      // de son conteneur sans avoir été touché ; s'il est dans un groupe tourné, sa position aussi.
+      const angle = (e: FlatEntry) => {
+        const ref = sameParent ? e.parent : sameFrame ? e.frame : null;
+        return e.node.rotation === undefined ? undefined : e.node.rotation - (ref?.rotation ?? 0);
+      };
+      const parentTurned = sameParent && Math.abs(this.turn(e1.parent?.rotation ?? 0, e2.parent?.rotation ?? 0)) > this.EPSILON;
+      const refOf = (e: FlatEntry) => (sameFrame && !parentTurned ? e.frame : sameParent ? e.parent : null);
+      const posOf = (n: NodeSnapshot, ref: NodeSnapshot | null) => (ref ? this.localPosition(n, ref) : { x: n.x, y: n.y });
       // Frame de premier niveau (enfant direct de la page, hors élément flottant) : la ranger
       // ailleurs sur le canvas n'est pas un changement de design → sa position n'est pas comparée.
       const onCanvas = (e: FlatEntry) => e.parent?.type === 'PAGE' && !e.node.floating;
-      const p1 = pos(e1);
-      const p2 = onCanvas(e1) && onCanvas(e2) ? p1 : pos(e2);
+      const p1 = posOf(e1.node, refOf(e1));
+      const p2 = onCanvas(e1) && onCanvas(e2) ? p1 : this.movedFrom(p1, e1.node, refOf(e1), e2.node, refOf(e2));
       const v2Node = e2.node;
-      const changes = this.compareNodes({ ...e1.node, ...p1 }, { ...v2Node, ...p2 });
+      const changes = this.compareNodes({ ...e1.node, ...p1, rotation: angle(e1) }, { ...v2Node, ...p2, rotation: angle(e2) });
       if (!sameParent) {
         const from = e1.parent?.name ?? '—';
         const to = e2.parent?.name ?? '—';
@@ -99,6 +105,7 @@ export class DiffService {
       if (changes.length > 0) {
         modified.push({
           nodeId: v2Node.id, nodeName: v2Node.name, nodeType: v2Node.type, changes,
+          ...(e1.node.id !== v2Node.id ? { prevNodeId: e1.node.id } : {}),
           layoutSizingHorizontal: v2Node.layoutSizingHorizontal,
           layoutSizingVertical: v2Node.layoutSizingVertical,
           layoutPositioning: v2Node.layoutPositioning,
@@ -136,6 +143,7 @@ export class DiffService {
       const key = keyOf(node, path);
       map.set(key, {
         node,
+        frame: frame?.node ?? null,
         local: frame ? this.localPosition(node, frame.node) : { x: node.x, y: node.y },
         parent: parent?.node ?? null, parentKey: parent?.key ?? null, frameKey: frame?.key ?? null,
       });
@@ -173,6 +181,37 @@ export class DiffService {
     const cos = Math.cos(r);
     const sin = Math.sin(r);
     return { x: cos * dx + sin * dy, y: -sin * dx + cos * dy };
+  }
+
+  // Position d'arrivée de `b`, comparable à `p1` (position de `a`). x/y = coin d'ORIGINE du calque :
+  // il tourne avec lui, donc un calque tourné ou retourné sur place semblerait déplacé de sa propre
+  // taille. Dans ce cas on compare les positions « remis droit », déduites du centre (immobile).
+  private movedFrom(
+    p1: { x: number; y: number }, a: NodeSnapshot, refA: NodeSnapshot | null, b: NodeSnapshot, refB: NodeSnapshot | null,
+  ): { x: number; y: number } {
+    const p2 = refB ? this.localPosition(b, refB) : { x: b.x, y: b.y };
+    const useBox = !!a.aabb && !!b.aabb;
+    const upright = (n: NodeSnapshot, ref: NodeSnapshot | null) => {
+      const r = ((n.rotation ?? 0) * Math.PI) / 180;
+      const cos = Math.cos(r), sin = Math.sin(r), hw = n.width / 2, hh = n.height / 2;
+      const c = useBox && n.aabb
+        ? { x: n.aabb.x + n.aabb.w / 2, y: n.aabb.y + n.aabb.h / 2 }
+        : { x: n.x + cos * hw - sin * hh, y: n.y + sin * hw + cos * hh };
+      const l = ref ? this.localPosition({ ...n, ...c }, ref) : c;
+      return { x: l.x - hw, y: l.y - hh };
+    };
+    const ua = upright(a, refA), ub = upright(b, refB);
+    const dx = ub.x - ua.x, dy = ub.y - ua.y;
+    const angle = (n: NodeSnapshot, ref: NodeSnapshot | null) => (n.rotation ?? 0) - (ref?.rotation ?? 0);
+    const turned = Math.abs(this.turn(angle(a, refA), angle(b, refB))) > this.EPSILON;
+    const still = Math.abs(dx) <= this.EPSILON && Math.abs(dy) <= this.EPSILON; // miroir : l'angle peut ne pas changer
+    return turned || still ? { x: p1.x + dx, y: p1.y + dy } : p2;
+  }
+
+  // Plus court chemin entre deux angles, dans ]−180, 180] : Figma rend un demi-tour tantôt 180, tantôt −180.
+  private turn(from: number, to: number): number {
+    const d = (((to - from) % 360) + 360) % 360;
+    return d > 180 ? d - 360 : d;
   }
 
   private compareNodes(v1: NodeSnapshot, v2: NodeSnapshot): PropertyChange[] {
@@ -255,7 +294,7 @@ export class DiffService {
 
     // Rotation
     if (v1.rotation !== undefined && v2.rotation !== undefined) {
-      this.compareNumeric(changes, 'rotation', v1.rotation, v2.rotation, '°');
+      this.compareNumeric(changes, 'rotation', v1.rotation, v1.rotation + this.turn(v1.rotation, v2.rotation), '°');
     }
 
     // Text content

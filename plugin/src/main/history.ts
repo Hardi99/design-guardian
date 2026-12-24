@@ -4,7 +4,7 @@ import { frameBackground, chooseFormat, b64Length, PNG_MAX_B64, PNG_SCALES } fro
 import { framesToPrune, pickHistoryClone, hashSnapshot, latestCopy, planPageRestore, stalePending, captureCopies, type HistoryFrameInfo } from '../restoreClone.js';
 import { FILE_ID_KEY } from '../fileId.js';
 import { removePending, renderSource, type PendingRender } from '../pendingRenders.js';
-import { propagateIdentity, claimIdentity, findByDgId, type BranchNode } from '../figmaIdentity.js';
+import { claimIdentity, adoptMovedIdentities, readDgId, findByDgId, type BranchNode } from '../figmaIdentity.js';
 import { pageFrames, frameKey, type TrackableNode } from '../trackedFrames.js';
 import { send, fail } from './bridge';
 import { extractSnapshot } from './extract';
@@ -32,11 +32,11 @@ export function tryRestoreFromClone(versionId: string): boolean {
       live.parent.appendChild(fresh);
       (fresh as SceneNode & { x: number; y: number }).x = (live as SceneNode & { x: number }).x;
       (fresh as SceneNode & { x: number; y: number }).y = (live as SceneNode & { y: number }).y;
-      propagateIdentity(live as unknown as BranchNode, fresh as unknown as BranchNode); // continuité dg_id
       live.remove();
     } else {
       figma.currentPage.appendChild(fresh);
     }
+    claimIdentity(fresh as unknown as BranchNode, assetDgId || undefined); // chaque calque garde son dg_id
     figma.currentPage.selection = [fresh]; // pas de recentrage : la vue du designer ne bouge pas
     return true;
   } catch (e) {
@@ -233,7 +233,6 @@ export async function restoreFromCopy(hist: PageNode, page: PageNode, copyId: st
   const parent: ChildrenMixin = live?.parent && 'insertChild' in live.parent ? live.parent as ChildrenMixin
     : section?.type === 'SECTION' && isOnCurrentPage(section) ? section : page;
   parent.insertChild(live ? parent.children.indexOf(live) : parent.children.length, fresh);
-  // PAS propagateIdentity : elle ré-identifierait la copie (prise pour un doublon) → frame en double.
   claimIdentity(fresh as unknown as BranchNode, stored.getPluginData('dg_history_asset') || undefined);
   live?.remove();
   return fresh;
@@ -247,7 +246,12 @@ export async function restorePage(versionId: string, snapshot: FigmaSnapshot, on
   if (page.id !== figma.currentPage.id) await figma.setCurrentPageAsync(page);
   const hist = await historyPage(false);
   // Frames des sections comprises, et les sections elles-mêmes (historiques où une section était suivie).
-  const live = new Map(pageFrames(page.children, true).map(n => [frameKey(n as unknown as TrackableNode), n]));
+  const frames = pageFrames(page.children, true);
+  // Frame coupée-collée pas encore recapturée : elle reprend son identité avant d'être cherchée,
+  // sinon la restauration ajouterait un double à côté d'elle.
+  const wanted = new Set((snapshot.root.children ?? []).map(s => s.dg_id || s.id).filter(k => !onlyKey || k === onlyKey));
+  await adoptMovedIdentities((frames as unknown as BranchNode[]).filter(n => wanted.has(readDgId(n))), id => figma.getNodeByIdAsync(id));
+  const live = new Map(frames.map(n => [frameKey(n as unknown as TrackableNode), n]));
   const steps = planPageRestore(snapshot.root.children ?? [], hist ? readHistoryFrames(hist) : [], versionId, live, onlyKey);
   let exact = 0, partial = 0, missing = 0;
   const restored: SceneNode[] = [];

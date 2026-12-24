@@ -82,9 +82,16 @@ export function enrichDeltaGeometry(delta: DeltaJSON, currentSnap: FigmaSnapshot
     });
 
   const curKeys = keysOf(currentSnap);
-  const modified = put(delta.modified, currentSnap, curInst, curVp, curKeys);
+  const prevKeys = keysOf(prevSnap);
+  // « Avant » d'un calque modifié : mêmes cadres, lus dans la version précédente. Venu d'une autre
+  // frame → aucun : l'image « avant » affichée est celle de sa frame actuelle.
+  const before = put(delta.modified.map(nd => ({ ...nd, nodeId: nd.prevNodeId ?? nd.nodeId })), prevSnap, prevInst, prevVp, prevKeys);
+  const modified = put(delta.modified, currentSnap, curInst, curVp, curKeys).map((nd, i) =>
+    before[i]?.viewport === nd.viewport
+      ? { ...nd, beforeBbox: before[i]?.bbox, beforeInstanceBbox: before[i]?.instanceBbox }
+      : nd);
   const added    = put(delta.added,    currentSnap, curInst, curVp, curKeys);
-  const removed  = put(delta.removed,  prevSnap,    prevInst, prevVp, keysOf(prevSnap));
+  const removed  = put(delta.removed,  prevSnap,    prevInst, prevVp, prevKeys);
 
   const viewports = buildViewports([...modified, ...added, ...removed], currentSnap);
   const changesByKey = new Map((viewports ?? []).map(v => [v.key, v.changes]));

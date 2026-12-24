@@ -7,6 +7,7 @@ import { api, send, session } from '../api.js';
 import { messageOf } from '../errors.js';
 import { appStore, type Version } from '../../store.js';
 import { touchedFrames, captureOutcome, type FrameSummary } from '../../frameNav.js';
+import { afterCapture, iterationsOf } from '../../history.js';
 import { deleteVersion } from '../versionActions.js';
 import { claimForPage } from '../historyPick.js';
 import { Spinner } from '../components/common.js';
@@ -21,6 +22,7 @@ export function CheckpointScreen() {
   const renderSvgB64 = useAppStore(s => s.renderSvgB64);
   const renderKind   = useAppStore(s => s.renderKind);
   const restoredFrom = useAppStore(s => s.restoredFrom);
+  const note         = useAppStore(s => s.restoreNote);
   const setScreen    = useAppStore(s => s.setScreen);
 
   const [saved,      setSaved]      = useState<{ summary: string | null; changes: number; versionId: string; version: Version } | null>(null);
@@ -62,7 +64,10 @@ export function CheckpointScreen() {
       const assets = claimForPage(appStore.getState().assets, asset.id, session.pageId, snapshot.figmaNodeName);
       appStore.getState().setAssets(assets);
       appStore.getState().setAsset(assets.find(a => a.id === asset.id) ?? asset);
-      setSaved({ summary: data.ai_summary, changes: data.analysis?.totalChanges ?? 0, versionId: data.version.id, version: { ...data.version, frames: data.analysis?.frames ?? null } });
+      const version: Version = { ...data.version, frames: data.analysis?.frames ?? null };
+      const st = appStore.getState();
+      st.setTimeline(afterCapture(st.timeline, version));
+      setSaved({ summary: data.ai_summary, changes: data.analysis?.totalChanges ?? 0, versionId: version.id, version });
       // Upload différé du rendu (best-effort, non bloquant) : si ça échoue, le viewer
       // retombe sur la reconstruction — aucune conséquence sur la validité de la version.
       if (renderSvgB64) {
@@ -82,14 +87,19 @@ export function CheckpointScreen() {
   const cancel = useCallback(async () => {
     if (!saved) return;
     setCancelling(true); setErr(null);
-    try { await deleteVersion(apiKey, saved.versionId); setScreen('home'); }
+    try {
+      await deleteVersion(apiKey, saved.versionId);
+      const st = appStore.getState();
+      st.setTimeline(st.timeline.filter(v => v.id !== saved.versionId));
+      setScreen('home');
+    }
     catch (e) { setErr(messageOf(e)); setCancelling(false); }
   }, [apiKey, saved]);
 
   const openDiff = useCallback(() => {
     if (!saved) return;
     const s = appStore.getState();
-    s.setFrame(null); s.setTab(null); s.setSiblings([saved.version]); s.setDiffVersion(saved.version); setScreen('diff');
+    s.setFrame(null); s.setTab(null); s.setSiblings(iterationsOf(afterCapture(s.timeline, saved.version), null)); s.setDiffVersion(saved.version); setScreen('diff');
   }, [saved]);
 
   // Récupération du AI Patch Note (généré en arrière-plan côté serveur).
@@ -129,11 +139,16 @@ export function CheckpointScreen() {
     finally { setRegenerating(false); }
   }, [apiKey, saved]);
 
+  // Restauration sans copie exacte : on le dit ici, seul écran que le designer voit ensuite.
+  const warning = restoredFrom !== undefined && note
+    ? <p role="status" class="p-2 text-[12px] leading-snug text-dg-warning bg-dg-warning/10 border border-dg-warning/30 rounded-dg">{note}</p> : null;
+
   if (unchanged !== null) return (
     <div class="flex flex-col h-screen bg-dg-bg text-dg-text p-4">
       <div class="flex-1 flex flex-col items-center justify-center gap-1.5 text-center">
         <p class="text-[14px] font-semibold">Rien n'a changé</p>
         <p class="text-[12px] text-dg-text-2">depuis l'itération #{unchanged}. Aucune itération créée.</p>
+        {warning}
       </div>
       <button class="btn-secondary w-full" onClick={() => setScreen('home')}>Retour à l'historique</button>
     </div>
@@ -146,6 +161,7 @@ export function CheckpointScreen() {
       <div class="flex-1 flex flex-col justify-center gap-3">
         <p class="flex items-center gap-1.5 text-dg-success text-[13px] font-semibold"><IconCheck /> Itération #{saved.version.version_number} capturée</p>
         {touched.length > 0 && <p class="text-[12px] text-dg-text-2 truncate">{touched.map(f => f.name).join(', ')}</p>}
+        {warning}
         <div class="p-3.5 bg-dg-accent-soft rounded-dg border border-dg-accent-line flex flex-col gap-1.5">
           <p class="flex items-center gap-1.5 text-[11px] font-semibold text-dg-accent-text"><IconSparkle /> Résumé</p>
           {patchNote ? (

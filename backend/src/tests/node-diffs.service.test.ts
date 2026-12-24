@@ -56,3 +56,8 @@ describe('buildNodeDiffs', () => {
     expect(out.map(d => d.kind)).toEqual(['modified', 'added', 'removed']);
   });
 });
+
+it('modifié : cadres « avant » stockés à la capture → vignette « avant »', () => {
+  const [d] = buildNodeDiffs(delta({ modified: [node('a', { bbox: box, beforeBbox: { ...box, x: 9 }, beforeInstanceBbox: { ...box, x: 8 } })] }), null, null);
+  expect(d).toMatchObject({ before_bbox: { x: 9 }, instance_before_bbox: { x: 8 } });
+});
