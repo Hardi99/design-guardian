@@ -1,6 +1,6 @@
 import type { NodeDiffVisual } from '../../diffReducer.js';
 import { NodeCrop } from './DiffCanvas.js';
-import { hexColors, num, swatch } from '../../changeValues.js';
+import { hexColors, moveText, num, swatch } from '../../changeValues.js';
 
 // Pastille + code(s) couleur ; un dégradé a une pastille plus large, dans ses couleurs.
 function ColorValue({ value, muted = false }: { value: string; muted?: boolean }) {
@@ -60,7 +60,7 @@ export function NodeDetail({ node, renderUrl, prevRenderUrl, currentFrame, prevF
                 ) : r.kind === 'rotation' ? (
                   <span>↻ {num(r.degrees, true)}°</span>
                 ) : r.kind === 'move' ? (
-                  <span>↔ {num(r.dx)}px, {num(r.dy)}px</span>
+                  <span>{moveText(r.dx, r.dy)}</span>
                 ) : r.kind === 'resize' ? (
                   <span>⤢ {num(r.dw, true)}px, {num(r.dh, true)}px</span>
                 ) : r.kind === 'opacity' ? (

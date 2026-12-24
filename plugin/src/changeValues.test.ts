@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hexColors, num, swatch } from './changeValues.js';
+import { hexColors, moveText, num, swatch } from './changeValues.js';
 
 // Cas réel test_oral_5 #14 : « Position ↔ 424px, 102.00001525878906px ».
 describe('num — valeurs lisibles', () => {
@@ -22,4 +22,11 @@ describe('pastilles de couleur', () => {
     expect(swatch(['#7F91BA'])).toBe('#7F91BA');
     expect(swatch(['#7F91BA', '#4B4B8D'])).toBe('linear-gradient(90deg, #7F91BA, #4B4B8D)');
   });
+});
+
+// « ↔ 424px, 102px » ne disait pas ce que mesuraient les deux nombres.
+describe('moveText — sens du déplacement', () => {
+  it('droite / bas', () => expect(moveText(424, 102.00001525878906)).toBe('→ 424 px · ↓ 102 px'));
+  it('gauche / haut, sans signe moins', () => expect(moveText(-12.5, -3)).toBe('← 12,5 px · ↑ 3 px'));
+  it('un seul axe : l’autre n’est pas affiché', () => { expect(moveText(8, 0.001)).toBe('→ 8 px'); expect(moveText(0, -4)).toBe('↑ 4 px'); });
 });

@@ -6,6 +6,15 @@ export function num(v: number, sign = false): string {
   return `${sign && r > 0 ? '+' : ''}${String(r === 0 ? 0 : r).replace('.', ',')}`;
 }
 
+/** Déplacement en clair : (424, 102) → « → 424 px · ↓ 102 px » ; un axe immobile n'est pas affiché. */
+export function moveText(dx: number, dy: number): string {
+  const axis = (d: number, plus: string, minus: string) => {
+    const v = num(Math.abs(d));
+    return v === '0' ? [] : [`${d > 0 ? plus : minus} ${v} px`];
+  };
+  return [...axis(dx, '→', '←'), ...axis(dy, '↓', '↑')].join(' · ');
+}
+
 /** Couleurs d'une valeur qui n'est QUE ça (« #7F91BA, #4B4B8D » : un dégradé), sinon null. */
 export function hexColors(value: string): string[] | null {
   const parts = value.split(', ');

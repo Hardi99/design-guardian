@@ -989,3 +989,46 @@ describe('échange de composant — les calques internes recréés par Figma ne 
     expect(d.added.map(a => a.nodeName)).toEqual(['Badge']);
   });
 });
+
+// Cas réel test_oral_5 #14 : logo retourné sur place, affiché « Position ↔ 424px, 102px » (sa
+// propre taille). x/y = coin d'origine, qui tourne avec le calque : on mesure le vrai déplacement.
+describe('DiffService – calque tourné : déplacement réel', () => {
+  const logo = (o: Partial<NodeSnapshot>): FigmaSnapshot => makeSnapshot({
+    id: 'f', type: 'FRAME', width: 428, height: 926,
+    children: [makeRoot({ id: 'logo', type: 'FRAME', x: 2, y: 115, width: 424, height: 102, rotation: 0, aabb: { x: 2, y: 115, w: 424, h: 102 }, ...o })],
+  });
+  const changes = (a: FigmaSnapshot, b: FigmaSnapshot) =>
+    svc.compareSnapshots(a, b).modified.find(m => m.nodeId === 'logo')?.changes ?? [];
+
+  it('retourné sur place : une rotation de 180°, aucun déplacement', () => {
+    const c = changes(logo({}), logo({ x: 426, y: 217.00001525878906, rotation: -180, aabb: { x: 2, y: 115.000015258789, w: 424, h: 102 } }));
+    expect(c).toEqual([{ property: 'rotation', oldValue: 0, newValue: 180, delta: '+180.00°' }]);
+  });
+  it('capture sans cadre visuel (aabb) : même résultat, calculé depuis l’angle', () => {
+    const c = changes(logo({ aabb: undefined }), logo({ x: 426, y: 217, rotation: 180, aabb: undefined }));
+    expect(c.map(x => x.property)).toEqual(['rotation']);
+  });
+  it('quart de tour sur place', () => {
+    // centre (214, 166) ; coin d'origine après +90° : (214 + 51, 166 − 212)
+    const c = changes(logo({}), logo({ x: 265, y: -46, rotation: 90, aabb: { x: 163, y: -46, w: 102, h: 424 } }));
+    expect(c.map(x => x.property)).toEqual(['rotation']);
+  });
+  it('tourné ET déplacé : seul le vrai déplacement est compté', () => {
+    const c = changes(logo({}), logo({ x: 436, y: 217, rotation: 180, aabb: { x: 12, y: 115, w: 424, h: 102 } }));
+    expect(c.map(x => [x.property, x.delta])).toEqual([['x', '+10.00px'], ['rotation', '+180.00°']]);
+  });
+  it('miroir vertical (angle inchangé) : aucun déplacement', () => {
+    expect(changes(logo({}), logo({ y: 217 }))).toEqual([]);
+  });
+  it('180° et −180° : la même position, aucun changement', () => {
+    expect(changes(logo({ x: 426, y: 217, rotation: 180 }), logo({ x: 426, y: 217, rotation: -180 }))).toEqual([]);
+  });
+});
+
+describe('DiffService – id du calque dans l’itération précédente', () => {
+  it('retenu quand un couper-coller l’a changé (la vignette « avant » en dépend)', () => {
+    const v = (id: string, width: number) => makeSnapshot({ id: 'f', type: 'FRAME', children: [makeRoot({ id, dg_id: 'dg-1', width })] });
+    expect(svc.compareSnapshots(v('1:1', 100), v('9:9', 120)).modified[0]).toMatchObject({ nodeId: '9:9', prevNodeId: '1:1' });
+    expect(svc.compareSnapshots(v('1:1', 100), v('1:1', 120)).modified[0].prevNodeId).toBeUndefined();
+  });
+});

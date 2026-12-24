@@ -148,3 +148,36 @@ describe('renderFrame', () => {
     expect(enrichDeltaGeometry(delta, pageSnap(), null).frame).toEqual({ w: 430, h: 930 });
   });
 });
+
+// Vignette « avant » : position du calque dans l'itération précédente, dans la MÊME frame.
+describe('enrichDeltaGeometry — cadre « avant » des calques modifiés', () => {
+  type N = { id: string; type?: string; x: number; y: number; dg_id?: string; children?: N[] };
+  const full = (n: N): object => ({ name: n.id, type: 'FRAME', width: 40, height: 20, opacity: 1, fills: [], strokes: [], ...n, children: (n.children ?? []).map(full) });
+  const page = (...children: N[]): FigmaSnapshot => ({ root: full({ id: 'page', type: 'PAGE', x: 0, y: 0, children }) } as unknown as FigmaSnapshot);
+  const delta = (nodeId: string, prevNodeId?: string): DeltaJSON =>
+    ({ modified: [{ nodeId, prevNodeId, nodeName: 'l', nodeType: 'FRAME', changes: [] }], added: [], removed: [], totalChanges: 1, metadata: {} } as unknown as DeltaJSON);
+
+  it('relatif à la frame d’avant, même si elle a bougé sur le canvas', () => {
+    const out = enrichDeltaGeometry(delta('logo'),
+      page({ id: 'f', x: 500, y: 0, children: [{ id: 'logo', x: 510, y: 5 }] }),
+      page({ id: 'f', x: 100, y: 0, children: [{ id: 'logo', x: 103, y: 4 }] }));
+    expect(out.modified[0]).toMatchObject({ bbox: { x: 10, y: 5 }, beforeBbox: { x: 3, y: 4, w: 40, h: 20 } });
+  });
+  it('calque et frame recollés (nouveaux ids Figma) : retrouvés', () => {
+    const out = enrichDeltaGeometry(delta('n9', 'n1'),
+      page({ id: 'f9', dg_id: 'F', x: 0, y: 0, children: [{ id: 'n9', x: 8, y: 0 }] }),
+      page({ id: 'f1', dg_id: 'F', x: 0, y: 0, children: [{ id: 'n1', x: 2, y: 0 }] }));
+    expect(out.modified[0].beforeBbox).toEqual({ x: 2, y: 0, w: 40, h: 20 });
+  });
+  it('venu d’une autre frame : aucun cadre (l’image « avant » ne le contient pas)', () => {
+    const out = enrichDeltaGeometry(delta('logo'),
+      page({ id: 'a', x: 0, y: 0 }, { id: 'b', x: 100, y: 0, children: [{ id: 'logo', x: 110, y: 0 }] }),
+      page({ id: 'a', x: 0, y: 0, children: [{ id: 'logo', x: 10, y: 0 }] }, { id: 'b', x: 100, y: 0 }));
+    expect(out.modified[0].beforeBbox).toBeUndefined();
+  });
+  it('dans un composant : cadre « avant » du composant entier', () => {
+    const inst = (x: number): N => ({ id: 'f', x: 0, y: 0, children: [{ id: 'i', type: 'INSTANCE', x, y: 0, children: [{ id: 'v', x: x + 1, y: 0 }] }] });
+    const out = enrichDeltaGeometry(delta('v'), page(inst(9)), page(inst(3)));
+    expect(out.modified[0]).toMatchObject({ beforeBbox: { x: 4 }, beforeInstanceBbox: { x: 3 } });
+  });
+});
