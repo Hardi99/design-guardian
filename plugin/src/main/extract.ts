@@ -131,6 +131,11 @@ export function extractSnapshot(node: SceneNode): NodeSnapshot {
   };
 }
 
+/** Angle approché d'un dégradé (degrés entiers), lu sur sa matrice. */
+export function gradientAngleOf(t: readonly (readonly number[])[]): number {
+  return Math.round(Math.atan2(t[0][1], t[0][0]) * (180 / Math.PI));
+}
+
 export function extractFills(node: SceneNode): FigmaFill[] {
   if (!('fills' in node)) return [];
   const fills = (node as GeometryMixin).fills;
@@ -145,8 +150,7 @@ export function extractFills(node: SceneNode): FigmaFill[] {
         .map(s => ({ position: s.position, color: s.color }));
       // Approximate angle from gradientTransform matrix
       if ('gradientTransform' in f) {
-        const gt = (f as { gradientTransform: number[][] }).gradientTransform;
-        base.gradientAngle = Math.round(Math.atan2(gt[0][1], gt[0][0]) * (180 / Math.PI));
+        base.gradientAngle = gradientAngleOf((f as { gradientTransform: number[][] }).gradientTransform);
       }
     }
     if (f.type === 'IMAGE') {

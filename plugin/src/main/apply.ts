@@ -2,6 +2,7 @@
 import type { NodeSnapshot } from '../types';
 import { changedProps, pickMatch, planResize } from '../restoreDiff.js';
 import { readDgId } from '../figmaIdentity.js';
+import { gradientAngleOf } from './extract';
 import { placementFor, relativeTo, type Matrix } from '../placement.js';
 
 // ─── Delta-based restore helpers ─────────────────────────────────────────────
@@ -105,13 +106,19 @@ export async function applyDeltaProps(node: SceneNode, snap: NodeSnapshot, props
 
   if (props.has('fills') && 'fills' in node) {
     const paints: Paint[] = [];
-    for (const f of snap.fills) {
+    const live = (node as GeometryMixin).fills;
+    for (const [i, f] of snap.fills.entries()) {
       if (f.type === 'SOLID' && f.color) {
         paints.push({ type: 'SOLID', color: { r: f.color.r, g: f.color.g, b: f.color.b }, opacity: f.color.a, visible: f.visible ?? true } as SolidPaint);
       } else if ((f.type === 'GRADIENT_LINEAR' || f.type === 'GRADIENT_RADIAL') && f.gradientStops?.length) {
+        // La capture n'a que l'angle arrondi : si le dégradé en place a le même, seules ses couleurs
+        // ont changé → on garde son placement exact.
+        const now = Array.isArray(live) ? (live as readonly Paint[])[i] : undefined;
+        const kept = now?.type === f.type && gradientAngleOf((now as GradientPaint).gradientTransform) === f.gradientAngle
+          ? (now as GradientPaint).gradientTransform : undefined;
         const r = ((f.gradientAngle ?? 0) * Math.PI) / 180;
         const cos = Math.cos(r), sin = Math.sin(r);
-        paints.push({ type: f.type, gradientStops: f.gradientStops.map(s => ({ position: s.position, color: s.color })), gradientTransform: [[cos, sin, 0.5 * (1 - cos - sin)], [-sin, cos, 0.5 * (1 + sin - cos)]] as Transform, visible: f.visible ?? true, opacity: f.opacity ?? 1 } as GradientPaint);
+        paints.push({ type: f.type, gradientStops: f.gradientStops.map(s => ({ position: s.position, color: s.color })), gradientTransform: kept ?? [[cos, sin, 0.5 * (1 - cos - sin)], [-sin, cos, 0.5 * (1 + sin - cos)]] as Transform, visible: f.visible ?? true, opacity: f.opacity ?? 1 } as GradientPaint);
       } else if (f.type === 'IMAGE' && f.imageHash) {
         paints.push({ type: 'IMAGE', imageHash: f.imageHash, scaleMode: (f.scaleMode as ImagePaint['scaleMode']) ?? 'FILL', visible: f.visible ?? true, opacity: f.opacity ?? 1 } as ImagePaint);
       }
@@ -179,6 +186,13 @@ export const RESTORE_PROPS = ['opacity', 'visible', 'cornerRadius', 'cornerRadii
 export const RESTORE_PROPS_ROOT     = new Set(RESTORE_PROPS);
 export const RESTORE_PROPS_CHILDREN = new Set([...RESTORE_PROPS, 'width', 'height']);
 
+// Dans une instance, Figma verrouille la géométrie et les tracés ; le reste se modifie (overrides).
+const RESTORE_PROPS_INSTANCE = RESTORE_PROPS.filter(p => p !== 'vectorPaths');
+
+// Id d'un calque d'instance : « I<instance>;<calque du composant> ». La 2e partie ne change pas
+// quand l'instance change d'id (frame remplacée par sa copie).
+const layerKey = (id: string): string => (id.startsWith('I') && id.includes(';') ? id.slice(id.indexOf(';') + 1) : id);
+
 // Aplatit un arbre de snapshot en Map id → snapshot du nœud (pour le live-diff).
 export function flattenSnapshot(snap: NodeSnapshot, map: Map<string, NodeSnapshot>): void {
   map.set(snap.id, snap);
@@ -190,9 +204,19 @@ export function flattenSnapshot(snap: NodeSnapshot, map: Map<string, NodeSnapsho
 // canvas (`currMap`). Couverture complète (toute prop peut être appliquée), mais
 // écritures minimales : un nœud inchangé est entièrement sauté. Si l'état courant
 // du nœud est introuvable, on retombe sur le set complet (sûr).
-export async function applyFullSnapshot(node: SceneNode, snap: NodeSnapshot, currMap: Map<string, NodeSnapshot>, isRoot: boolean): Promise<{ applied: number; skipped: number }> {
+export async function applyFullSnapshot(node: SceneNode, snap: NodeSnapshot, currMap: Map<string, NodeSnapshot>, isRoot: boolean, inInstance = false): Promise<{ applied: number; skipped: number }> {
   let applied = 0, skipped = 0;
-  try {
+  if (inInstance) {
+    // Une propriété à la fois : un refus de Figma ne doit pas empêcher les autres de revenir.
+    const curr = currMap.get(node.id);
+    let done = false, refused = false;
+    for (const prop of curr ? changedProps(curr, snap, RESTORE_PROPS_INSTANCE) : RESTORE_PROPS_INSTANCE) {
+      try { await applyDeltaProps(node, snap, new Set([prop])); done = true; }
+      catch (e) { refused = true; console.warn('[DG] restore: propriété refusée', node.id, prop, e); }
+    }
+    if (done) applied++;
+    if (refused) skipped++;
+  } else try {
     const candidates = isRoot ? RESTORE_PROPS_ROOT : RESTORE_PROPS_CHILDREN;
     const curr = currMap.get(node.id);
     const toApply = curr ? changedProps(curr, snap, candidates) : new Set(candidates);
@@ -204,24 +228,22 @@ export async function applyFullSnapshot(node: SceneNode, snap: NodeSnapshot, cur
     if (toApply.size > 0 || placed) applied++;
   } catch (e) { skipped++; console.warn('[DG] restore: nœud sauté', node.id, node.type, e); }
 
-  // Les enfants d'une INSTANCE sont verrouillés par Figma (« cannot be overridden
-  // in an instance ») et suivent la transform de l'instance — déjà restaurée ci-dessus.
-  // On ne descend donc pas dedans : c'est correct (pas une perte) et ça évite des erreurs.
-  if ('children' in node && snap.children && node.type !== 'INSTANCE') {
+  if ('children' in node && snap.children) {
+    const inside = inInstance || node.type === 'INSTANCE';
     // Index une seule fois (O(n), corrige W5) : par dg_id (identité stable, marche
-    // cross-branche grâce à la propagation) + par node.id (repli legacy).
+    // cross-branche grâce à la propagation) + par node.id (repli legacy, calques d'instance).
     const liveChildren = (node as ChildrenMixin).children as readonly SceneNode[];
     const byDgId = new Map<string, SceneNode>();
     const byId = new Map<string, SceneNode>();
     for (const c of liveChildren) {
       const d = readDgId(c);
       if (d) byDgId.set(d, c);
-      byId.set(c.id, c);
+      byId.set(layerKey(c.id), c);
     }
     for (const childSnap of snap.children) {
-      const match = pickMatch(childSnap, byDgId, byId);
+      const match = pickMatch({ dg_id: childSnap.dg_id, id: layerKey(childSnap.id) }, byDgId, byId);
       if (match) {
-        const r = await applyFullSnapshot(match, childSnap, currMap, false);
+        const r = await applyFullSnapshot(match, childSnap, currMap, false, inside);
         applied += r.applied; skipped += r.skipped;
       } else { skipped++; }
     }

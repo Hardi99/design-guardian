@@ -136,3 +136,70 @@ describe('restauration sans copie — position et rotation', () => {
     expect(after).toEqual(before);
   });
 });
+
+// Cas réel test_oral_5 #2 : dégradé changé DANS un composant. Figma y verrouille la géométrie et
+// les tracés, mais laisse modifier couleurs, textes, opacité, visibilité…
+describe('restauration sans copie — dans un composant (instance)', () => {
+  const stops = (...hex: number[]) => hex.map((v, i) => ({ position: i, color: { r: v, g: v, b: v, a: 1 } }));
+  const gradient = (...hex: number[]) => [{ type: 'GRADIENT_LINEAR', visible: true, opacity: 1, gradientStops: stops(...hex), gradientTransform: [[0.6, 0.8, 0.1], [-0.8, 0.6, 0.3]] }];
+  const restore = async (root: Layer, snap: NodeSnapshot) => {
+    const curr = new Map<string, NodeSnapshot>();
+    const live = extractSnapshot(root as unknown as SceneNode);
+    flattenSnapshot(live, curr);
+    return applyFullSnapshot(root as unknown as SceneNode, alignOnLive(snap, live.x, live.y), curr, true);
+  };
+  const lock = (l: Layer) => {
+    const no = () => { throw new Error('cannot be overridden in an instance'); };
+    l.resize = no;
+    Object.defineProperty(l, 'relativeTransform', { get: () => l.rel, set: no });
+  };
+  const home = (instance: string) => {
+    const rect = new Layer(`I${instance};4047:7564`, 'RECTANGLE', 0, 0, 387, 118);
+    rect.fills = gradient(0.1, 0.2);
+    const inst = new Layer(instance, 'INSTANCE', 20, 271, 387, 118, [rect]);
+    lock(rect);
+    return { rect, inst, root: new Layer('home', 'FRAME', 1000, 500, 1440, 900, [inst]) };
+  };
+
+  it('le dégradé revient, avec son placement exact', async () => {
+    const { rect, root } = home('1:1');
+    const snap = extractSnapshot(root as unknown as SceneNode);
+    rect.fills = gradient(0.7, 0.8);
+    await restore(root, snap);
+    expect(rect.fills).toEqual(gradient(0.1, 0.2));
+  });
+
+  it('frame remplacée depuis (l’instance a un nouvel id) : le calque est retrouvé quand même', async () => {
+    const old = home('1:1');
+    const snap = extractSnapshot(old.root as unknown as SceneNode);
+    const now = home('9:9');
+    now.inst.setPluginData('el_uid', 'uid-1:1');
+    now.rect.fills = gradient(0.7, 0.8);
+    await restore(now.root, snap);
+    expect(now.rect.fills).toEqual(gradient(0.1, 0.2));
+  });
+
+  it('texte et visibilité changés dans un bouton, même si une propriété est refusée', async () => {
+    const label = new Layer('I1:1;5:5', 'TEXT', 8, 8, 60, 20) as Layer & Record<string, unknown>;
+    Object.assign(label, { characters: 'Valider', fontSize: 14, fontName: { family: 'Inter', style: 'Regular' }, letterSpacing: { value: 0, unit: 'PIXELS' }, lineHeight: { unit: 'AUTO' }, getRangeAllFontNames: () => [{ family: 'Inter', style: 'Regular' }] });
+    vi.stubGlobal('figma', { mixed: Symbol('mixed'), loadFontAsync: async () => {} });
+    const root = new Layer('home', 'FRAME', 0, 0, 400, 400, [new Layer('1:1', 'INSTANCE', 0, 0, 100, 40, [label])]);
+    const snap = extractSnapshot(root as unknown as SceneNode);
+    label.characters = 'Envoyer';
+    label.visible = false;
+    label.opacity = 0.5;
+    Object.defineProperty(label, 'opacity', { get: () => 0.5, set: () => { throw new Error('cannot be overridden'); } });
+    const r = await restore(root, snap);
+    expect(label.characters).toBe('Valider');
+    expect(label.visible).toBe(true);
+    expect(r.skipped).toBe(1);
+  });
+
+  it('géométrie verrouillée : jamais écrite, sans erreur', async () => {
+    const { rect, root } = home('1:1');
+    const snap = extractSnapshot(root as unknown as SceneNode);
+    rect.width = 300; rect.rel = [[1, 0, 12], [0, 1, 0]];
+    expect((await restore(root, snap)).skipped).toBe(0);
+    expect(rect.width).toBe(300);
+  });
+});
